@@ -33,6 +33,10 @@ Le [14 prove aggiuntive](Recupero.cs) portano la suite a 133 casi. In entrambe l
 
 La suite distingue standard output e standard error. Per ogni errore controlla che lo standard error riporti un solo fallimento e una sola indicazione di recupero. Se disponibile, il file di log deve contenere lo stesso riepilogo. La valutazione del registro verifica anche l’azione per lotti assenti, superati, confermati o incerti.
 
+## P1.03 – Consegna del tracciato SEPi
+
+Le [quattro prove aggiuntive](ConsegnaCsv.cs) portano la suite a 137 casi. Con `estensione=.txt` verificano la lettura dei flussi con e senza manifest, la protezione del nome nel log e il rifiuto di una colonna aggiuntiva prima della scrittura, con codice `1` e contatori a zero.
+
 ## Collaudo su Windows con SQL Server isolato
 
 Il [collaudo automatizzato P0.04-bis](../P0.04-bis/) comprende le prove di disconnessione di P0.05-bis. I test locali controllano anche la decisione da prendere in base a lotto, identificativo, cardinalità e presenza di snapshot successivi.

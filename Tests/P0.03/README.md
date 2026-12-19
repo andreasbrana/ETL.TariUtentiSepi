@@ -14,7 +14,7 @@ Il risultato è riportato per ciascun test. L'exit code del programma di test è
 
 ## Casistiche del parser (P0.03-bis)
 
-Il programma comprende 208 test sintetici, inclusi quelli di regressione P0.03. Sono esercitati sia il percorso basato su `TextReader` sia la lettura da `Stream` con byte sintetici e le codifiche effettive:
+Il programma comprende 230 test sintetici, inclusi quelli di regressione P0.03. Sono esercitati sia il percorso basato su `TextReader` sia la lettura da `Stream` con byte sintetici e le codifiche effettive:
 
 - Tracciato con e senza separatore terminale; preservazione dell'ultimo campo informativo, anche se vuoto.
 - Terminatore mancante o in eccesso nell'intestazione e nei record; rifiuto dei flussi privi di record utili.
@@ -40,6 +40,10 @@ Le 48 prove dedicate a Foglio, Numero e Subalterno ripetono per ciascun campo 14
 ## P0.09 – Fonte aggiornamento NCF
 
 Le 16 prove sulla fonte verificano la rimozione degli zeri iniziali, del suffisso `,00` e degli spazi esterni, la conservazione degli spazi interni e la conversione in `NULL` di campi vuoti, soli spazi e soli zeri. Confrontano il risultato con NCF presente e assente. I limiti di 32 e 33 unità UTF-16 vengono verificati dopo la normalizzazione anche con un carattere supplementare. Un superamento alla seconda riga dati blocca la scrittura.
+
+## P1.03 – Intestazione e codifica
+
+Le 22 prove aggiuntive e l’aggiornamento della regola sulle colonne extra verificano l’intestazione esatta con e senza delimitatore terminale, il riordino per nome, la riservatezza della diagnosi e l’invalidazione di una lettura precedente. I testi sintetici comprendono virgolette, accenti, tabulazioni, spazi non separabili e punteggiatura. I test coprono caratteri UTF-8 completi e troncati da due a quattro byte e l’ambiguità dei byte senza BOM compatibili anche con Windows-1252.
 
 ## Verifiche di integrazione
 
