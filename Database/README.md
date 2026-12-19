@@ -218,6 +218,25 @@ La procedura a testo fisso, senza parametri, esegue `DELETE` con blocco della ta
 
 Il ruolo autorizza la sostituzione integrale dello snapshot. Il blocco coordina le esecuzioni e non impedisce a un titolare del ruolo di avviare una sostituzione. Riservare questo ruolo al servizio ETL e la modifica della procedura e dei trigger al DBA. L'eseguibile P0.06 richiede anche il nuovo [formato dell'INI](../README.md#121-credenziali-e-cifratura-sql-server-p006).
 
+#### P1.05 – Verifica dei privilegi effettivi
+
+Durante il [rinnovo delle credenziali](../README.md#p105--rinnovo-e-verifica-con-laccount-di-servizio) aprire una nuova sessione sul database di destinazione con l’identità dell’ETL. Confrontare i risultati delle tre query precedenti con la tabella del §7.7. Una sessione aperta con l’account del DBA descriverebbe i privilegi del DBA.
+
+```sql
+SELECT CONVERT(nvarchar(40), CONNECTIONPROPERTY('auth_scheme')) AS metodo,
+       IS_SRVROLEMEMBER('sysadmin') AS amministratore,
+       IS_ROLEMEMBER('etl_tari_caricamento') AS ruolo_etl,
+       IS_ROLEMEMBER('db_owner') AS proprietario,
+       IS_ROLEMEMBER('db_ddladmin') AS ddl,
+       IS_ROLEMEMBER('db_datareader') AS lettura_generale,
+       IS_ROLEMEMBER('db_datawriter') AS scrittura_generale,
+       HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'CREATE TABLE') AS creazione_tabelle;
+```
+
+Attesi `SQL` per il login SQL o un metodo integrato per Windows, `ruolo_etl = 1` e tutti gli altri indicatori a zero. Verificare localmente anche la corrispondenza di `ORIGINAL_LOGIN()` con l’identità prevista. In presenza di un valore `NULL` o inatteso chiedere al DBA di verificare login, utente di database, gruppi, ruoli e permessi effettivi prima della ripresa.
+
+Il [collaudo automatico](../Tests/P0.04-bis/README.md#p105--credenziali-e-privilegi-sql-server) simula due dinieghi nel database temporaneo. In esercizio i controlli SQL riportati qui sono di sola lettura. Evitare modifiche di prova ai permessi o al certificato operativo.
+
 ### 7.8 Aggiornamento P0.09
 
 Le installazioni nuove usano direttamente il DDL aggiornato. Per lo schema testuale di `v1.1.0-alpha.4`, fermare l'ETL e verificare il database di destinazione e la presenza di righe.
