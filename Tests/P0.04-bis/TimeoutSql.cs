@@ -33,8 +33,8 @@ namespace ETL.TariUtentiSepi.Tests
             BloccaPubblicazione();
             SbloccaPubblicazione();
             if ((int)_db.Valore($@"SELECT COUNT(*) FROM sys.dm_exec_sessions
-                WHERE original_login_name = '{_db.Utente}'") != 0)
-                throw new InvalidDataException("Sessione ETL ancora presente dopo il timeout.");
+                WHERE original_login_name IN ('{_db.Utente}', '{_profilo?.Login}')") != 0)
+                throw new InvalidDataException("Sessione ETL ancora presente dopo la prova.");
         }
 
         private void VerificaP101()

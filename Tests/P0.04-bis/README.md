@@ -1,6 +1,6 @@
 # P0.04-bis – Collaudo di integrazione automatizzato su SQL Server 2022
 
-**Fase 1 · Prerequisito P0.04 · Estensioni P0.05, P0.05-bis, P0.06, P0.07, P0.08, P0.09, P0.09-bis, P1.01, P1.01-bis, P1.02, P1.03 e P1.04**
+**Fase 1 · Prerequisito P0.04 · Estensioni P0.05, P0.05-bis, P0.06, P0.07, P0.08, P0.09, P0.09-bis, P1.01, P1.01-bis, P1.02, P1.03, P1.04 e P1.05**
 
 Il collaudo esegue il binario Release di `ETL.TariUtentiSepi` con il parser e le transazioni reali. Confronta il codice restituito a Windows, la diagnostica e i dati persistiti. Ogni prova negativa verifica la causa prevista e lo stato delle tabelle, inclusi i casi in cui il server ha già confermato la transazione.
 
@@ -18,7 +18,7 @@ Il [workflow](../../.github/workflows/integration-sql2022.yml) è separato dalla
 
 ## Criteri di accettazione
 
-I 12 scenari iniziali, i 10 di P0.05, i 9 di P0.05-bis, gli 8 di P0.06, i 2 di P0.07, i 15 di P0.08, i 17 di P0.09, i 13 di P0.09-bis, i 15 di P1.01, i 4 di P1.01-bis, i 5 di P1.02, i 21 di P1.03 e i 16 di P1.04 si eseguono sia con `-a` sia con `-a -p`. Sono richiesti **294 esiti conformi**. Ogni processo esterno ha 60 secondi per terminare. Il collaudo controlla l'indicatore di lancio, il messaggio atteso nel log e un unico esito finale coerente per processo in console e nel log.
+I 12 scenari iniziali, i 10 di P0.05, i 9 di P0.05-bis, gli 8 di P0.06, i 2 di P0.07, i 15 di P0.08, i 17 di P0.09, i 13 di P0.09-bis, i 15 di P1.01, i 4 di P1.01-bis, i 5 di P1.02, i 21 di P1.03, i 16 di P1.04 e i 14 di P1.05 si eseguono sia con `-a` sia con `-a -p`. Sono richiesti **322 esiti conformi**. Ogni processo esterno ha 60 secondi per terminare. Il collaudo controlla l'indicatore di lancio, il messaggio atteso nel log e un unico esito finale coerente per processo in console e nel log.
 
 | Prova | Codice ETL | Riscontro SQL |
 |---|---:|---|
@@ -80,7 +80,7 @@ Negli ultimi tre casi il collaudo predispone lo stato SQL e simula l'errore del 
 
 ## P0.06 – Credenziali e privilegi SQL
 
-Le [prove di sicurezza](Sicurezza.cs) verificano entrambi i metodi di autenticazione. Il collaudo usa il login SQL temporaneo per tutte le importazioni. L'identità Windows del runner è amministrativa e la prova integrata si limita a leggere il metodo di autenticazione della sessione.
+Le [prove di sicurezza](Sicurezza.cs) verificano entrambi i metodi di autenticazione. Le importazioni di P0.06 usano il login SQL temporaneo. La prova in lettura usa l’identità Windows amministrativa del runner. [P1.05](#p105--credenziali-e-privilegi-sql-server) aggiunge il caricamento completo con un account Windows standard.
 
 | Prova | Riscontro |
 |---|---|
@@ -231,11 +231,28 @@ Il primo termina con `1`, `origine=Caricamento`, `caricate=incerto` e `recupero=
 
 Per ciascuna modalità si contano 16 prove. Nei quattro casi si verificano il caricamento iniziale, la coppia concorrente e un duplicato senza scritture. Si aggiungono due rilanci dopo timeout e due tentativi di riproporre il primo lotto ormai superato. Il controllo finale comprende tutte le 10.001 righe e le due registrazioni attese, con i GUID delle esecuzioni che hanno pubblicato.
 
+## P1.05 – Credenziali e privilegi SQL Server
+
+Le [14 prove per modalità](Credenziali.cs) usano un database dedicato e un [account Windows locale temporaneo](ProfiloWindows.cs). Per il login SQL la password nuova è casuale e passa allo [script di protezione](../../Strumenti/Proteggi-PasswordSql.ps1) sullo standard input del processo. Il profilo viene caricato anche per i successivi avvii dell’ETL.
+
+| Prove | Condizione | Riscontro |
+|---:|---|---|
+| 1 | Login SQL prima del rinnovo | Snapshot iniziale di tre righe |
+| 4 | Rotazione della password e passaggio al nuovo profilo | Vecchio file rifiutato dal server, file nuovo indecifrabile dal runner e inaccessibile sotto blocco esclusivo. Lo stesso lotto passa con profilo e file corretti. |
+| 3 | Certificato temporaneamente escluso dalle radici attendibili della VM | Rifiuto TLS con autenticazione SQL e integrata. Ripristinata la fiducia, il login SQL pubblica il lotto. |
+| 2 | Diniego di `INSERT` sul registro al login SQL | Errore 229 dopo la copia, rollback e nuovo tentativo riuscito |
+| 1 | Autenticazione Windows | Pubblicazione con l’account locale standard e verifica del metodo integrato |
+| 3 | Diniego di `EXECUTE` sulla preparazione all’utente Windows | Errore 229, nuovo tentativo riuscito e duplicato senza scritture |
+
+Prima di sospendere la fiducia nel certificato, il collaudo confronta l’impronta del file pubblico con quella prodotta da [InstallaSql.ps1](InstallaSql.ps1) e verifica la presenza della stessa radice. Il ripristino avviene in `finally`. Ogni tentativo usa un nuovo processo con verifica TLS attiva. La connessione amministrativa già aperta confronta tutte le colonne delle due tabelle dopo ciascun errore. L’esito atteso è `1`, `caricate=0` e `recupero=Correggere`, con la causa specifica. Log, standard output e standard error vengono controllati per escludere credenziali e percorsi protetti.
+
+Un trigger temporaneo sul registro verifica `ORIGINAL_LOGIN()`, `CONNECTIONPROPERTY('auth_scheme')` e i [privilegi applicativi](Sicurezza.cs) sulla sessione che pubblica. Il collaudo rimuove i soli dinieghi introdotti per la prova. I permessi tornano disponibili attraverso il ruolo `etl_tari_caricamento`. Il [controllo sul profilo di servizio](../../README.md#p105--rinnovo-e-verifica-con-laccount-di-servizio) rimane separato.
+
 ## Isolamento
 
 - Il runner GitHub `windows-2022` installa SQL Server 2022 Express dal pacchetto Microsoft verificato con SHA-256. L'istanza locale `SEPITEST` usa memoria condivisa, con TCP e named pipe disabilitati. Il certificato TLS temporaneo viene installato e reso attendibile esclusivamente sulla VM di collaudo.
 - Il collaudo verifica il motore 16.x e imposta la compatibilità a 160 solo sul database appena creato. Esegue i tre [script DDL del repository](../../Database/DDL/) nell'ordine di installazione.
-- Una connessione Windows prepara il database e verifica i risultati. L'ETL usa un login SQL temporaneo dedicato. Il login appartiene al solo ruolo applicativo `etl_tari_caricamento` oltre a `public`. La password del login viene protetta con DPAPI nel profilo del runner.
-- Il programma genera CSV sintetici, file DPAPI, INI e log in una cartella temporanea. Al termine rimuove i file, il login e il database. Il workflow non pubblica artefatti e GitHub elimina la macchina virtuale.
+- Una connessione Windows prepara il database e verifica i risultati. L’ETL usa login temporanei dedicati, SQL e per P1.05 anche Windows. Nel database appartengono al solo ruolo applicativo `etl_tari_caricamento` oltre a `public`. I file delle password SQL usano DPAPI `CurrentUser`.
+- Il programma genera CSV sintetici, file DPAPI, INI e log in una cartella temporanea. Al termine rimuove i file, i login, il database e l’account temporaneo di P1.05. Il workflow non pubblica artefatti e GitHub elimina la macchina virtuale.
 
 La suite automatica usa un’istanza locale e dati sintetici. Il [collaudo operativo della Fase 1](../../ROADMAP.md#punto-di-partenza) si è concluso con successo. La verifica della rete e dei volumi della versione candidata P1 è prevista in [P1.06](../../ROADMAP.md#p106--collaudo-integrato-e-chiusura-di-p1).
