@@ -135,12 +135,23 @@ In `UTENTI` la data iniziale di occupazione è obbligatoria. La data finale può
 
 ### 5.4 Caratteristiche del tracciato
 
-Le specifiche di interscambio dovranno definire:
+**P1.03 – Stato delle specifiche.** La consegna operativa attuale comprende il solo file delimitato. Nei materiali disponibili manca una specifica formale del produttore. Le osservazioni sul campione descrivono i flussi ricevuti. Le regole di accettazione sono decisioni dell’ETL.
 
-- Convenzione di denominazione dei file, identificativo del lotto e periodicità di trasmissione.
-- Codifica dei caratteri, separatore dei campi e delimitatore dei valori testuali.
-- Presenza e struttura dell'intestazione, numero e ordine delle colonne.
-- Conferma dei formati di data, dei numeri e dei valori mancanti gestiti dall'ETL (§6.2).
+| Aspetto | Osservato sui flussi ricevuti | Da confermare con SEPi |
+|---|---|---|
+| Consegna | File di testo `.txt` senza manifest | Nome definitivo, identificativo del lotto, periodicità, fine trasferimento e procedura di rettifica |
+| Struttura | 30 colonne, separatore `;` anche a fine riga, terminatori LF | Nomi, ordine, eventuali evoluzioni del tracciato e preavviso delle modifiche |
+| Codifica | Assenza di BOM, byte compatibili con Windows-1252, inclusi apostrofi tipografici | Codifica dichiarata e comunicazione di ogni cambio prima della consegna |
+| Testi | Virgolette anche isolate, tabulazioni, spazi non separabili e punteggiatura | Virgolette letterali, esclusione dei separatori e dei ritorni a capo interni ai campi |
+| Date | Date valorizzate in `gg-MM-aaaa` | Formati di date, numeri e valori assenti del [§6.2](#62-transform--elaborazione-e-validazione) |
+
+L’intestazione di riferimento è riprodotta nelle [prove sintetiche](Tests/FlussoSintetico.cs). Il delimitatore terminale non costituisce una colonna.
+
+```text
+Codice soggetto;Cognome/Denominazione;Nome;Codice Fiscale;Partita IVA;Indirizzo residenza;Comune residenza;CAP residenza;Provincia residenza;U.I.;Specie;Denominazione via;Civico;Bis;CAP U.I.;Domestica/Non domestica;Data inizio occupazione;Data fine occupazione;Codice tessera;Tessera piattaforma;Codice via;Categoria;SubCategoria;Descrizione categoria;Foglio;Numero;Subalterno;NCF;Fonte aggiornamento NCF;Superficie;
+```
+
+Per l’esercizio consultare la [matrice dei controlli](#p103--controlli-sulla-consegna). Il formato del manifest descritto al §12.3 resta una proposta da concordare con il produttore.
 
 ## 6. Processo ETL
 
@@ -174,13 +185,13 @@ Il parser rifiuta i valori troppo lunghi senza troncarli. Gli zeri iniziali del 
 
 Il flusso SEPi è uno snapshot completo. Prima di aprire la transazione di caricamento, l'applicazione deve completare la lettura del CSV e superare tutte le verifiche seguenti:
 
-- Presenza di un'intestazione non vuota con tutte le 30 colonne attese; rifiuto delle intestazioni vuote o duplicate (confronto senza distinzione tra maiuscole e minuscole).
-- Corrispondenza del numero di campi di ogni record con il numero delle colonne dell'intestazione. Le colonne aggiuntive sono ammesse ma non importate.
+- **Da P1.03 sono obbligatorie esattamente le 30 colonne del [tracciato](#54-caratteristiche-del-tracciato).** Colonne aggiuntive, mancanti, duplicate o senza nome bloccano l’intero lotto. L’ordine può cambiare. Il confronto dei nomi ignora spazi esterni e differenze fra maiuscole e minuscole.
+- Ogni record deve avere lo stesso numero di campi dell’intestazione. Per una colonna aggiuntiva la diagnosi riporta i conteggi atteso e ricevuto senza esporre nomi o valori imprevisti.
 - Rifiuto dei record privi di dati utili nelle colonne effettivamente importate, anche quando il file contiene altri record validi. Le righe fisicamente vuote o costituite esclusivamente da spazi vengono ignorate.
 - Verifica delle lunghezze dei valori normalizzati rispetto alle colonne `nvarchar(n)` del DDL (unità UTF-16); i valori non vengono troncati e il messaggio di errore non riporta i dati personali.
 - Presenza di almeno un record acquisibile. In caso di errore, l'insieme dei dati parzialmente letti viene scartato e non è consentito chiamare la procedura di sovrascrittura.
 
-La verifica si ripete prima della transazione e prima della copia massiva.
+Prima della transazione e della copia massiva l’ETL controlla che esistano dati validati integralmente.
 
 #### Adeguamento al tracciato SEPi (P0.03-bis)
 
@@ -523,7 +534,7 @@ La compilazione automatica non esegue il processo ETL e non accede al database. 
 
 Il workflow dedicato [Integration Tests – SQL Server 2022](.github/workflows/integration-sql2022.yml) si avvia manualmente da **Actions → Integration Tests – SQL Server 2022 → Run workflow**. Compila l'ETL in Release, installa SQL Server 2022 Express su Windows e applica il DDL del repository a un database temporaneo con compatibilità 160.
 
-Il [piano di collaudo](Tests/P0.04-bis/) comprende 12 scenari di base, 10 scenari P0.05, 9 scenari P0.05-bis, 8 scenari P0.06, 2 scenari P0.07, 15 scenari P0.08, 17 scenari P0.09, 13 scenari P0.09-bis, 15 scenari P1.01, 4 scenari P1.01-bis e 5 scenari P1.02. Il workflow li esegue con `-a` e `-a -p`, per un totale di 220 prove. Usa dati sintetici per verificare codici di uscita, log, transazioni, esecuzioni concorrenti e riconciliazione.
+Il [piano di collaudo](Tests/P0.04-bis/) comprende 12 scenari di base, 10 scenari P0.05, 9 scenari P0.05-bis, 8 scenari P0.06, 2 scenari P0.07, 15 scenari P0.08, 17 scenari P0.09, 13 scenari P0.09-bis, 15 scenari P1.01, 4 scenari P1.01-bis, 5 scenari P1.02 e 21 scenari P1.03. Il workflow li esegue con `-a` e `-a -p`, per un totale di 262 prove. Usa dati sintetici per verificare codici di uscita, log, transazioni, esecuzioni concorrenti e riconciliazione.
 
 ### 11.4 Distribuzione
 
@@ -634,6 +645,27 @@ Esempio per il produttore con un conteggio indipendente di 100 record. Eseguire 
 Trasferire i due file con nomi temporanei. Nella cartella di arrivo pubblicare il manifest per primo e il CSV per ultimo mediante rinomina. Proteggere entrambi con permessi di scrittura riservati al mittente autorizzato. Chi può sostituire entrambi può anche ricalcolare l'impronta. SHA-256 da solo non autentica la provenienza.
 
 In caso di errore di integrità, cercare `categoria=IntegritaSorgente`, verificare la consegna all'origine e ripetere sullo stesso lotto corretto. L'ETL restituisce `1` prima della transazione e non ripiega su un CSV precedente. Un lotto già registrato rimane un successo senza rilettura né scritture, anche se il manifest è stato archiviato. Per una rettifica di un lotto già pubblicato concordare un nuovo lotto.
+
+#### P1.03 – Controlli sulla consegna
+
+Per il tracciato osservato impostare `estensione=.txt`, `separatore_csv=;`, `separatore_terminale_csv=true` e `codifica_csv=windows-1252` nella sezione esistente `[AGGIORNAMENTI]`. Adeguare prefisso e suffisso al nome fornito. Con questa estensione il riscontro si chiama `.txt.manifest` e nel log il nome del CSV è protetto da `file_sha256`.
+
+| Evento su un lotto nuovo | `manifest` | `solo_csv` |
+|---|---|---|
+| File ancora temporaneo, ad esempio `.txt.part` | Ignorato nella ricerca | Ignorato nella ricerca |
+| CSV aperto in scrittura su Windows o record troncato con struttura non valida | Blocco | Blocco |
+| Colonne mancanti, aggiuntive o duplicate | Blocco prima dei record | Stesso controllo |
+| BOM incompatibile, sequenza UTF-8 non valida o incompleta a fine file | Blocco | Blocco |
+| Cambio di codifica senza BOM con byte validi anche nella codifica configurata | Il manifest controlla i byte, il cambio può sfuggire | Il cambio può sfuggire |
+| Manifest assente | Blocco | Solo file stabile, con avviso di garanzie ridotte |
+| Manifest presente ma illeggibile, errato o incoerente | Blocco | Blocco anche se il file è stabile |
+| File troncato dopo una riga completa | Blocco se il manifest descrive il file completo all’origine | Con manifest stesso controllo. Senza manifest il file può superare la soglia e venire caricato |
+| Manifest arrivato dopo l’avvio della lettura senza riscontro | L’assenza iniziale ha già bloccato la lettura | Blocco se compare entro il controllo finale prima della scrittura. Verificare e rilanciare |
+| CSV senza manifest modificato mentre l’ETL attende il blocco SQL | La modalità richiede il manifest | Blocco se il file è indisponibile, aperto in scrittura o è cambiata la dimensione o l’ultima modifica UTC |
+
+**Limiti e recupero.** Un file temporaneo non partecipa alla selezione del lotto. Se manca qualunque nome definitivo valido, il processo restituisce `1`. I controlli sui byte non riconoscono tutti i cambi di codifica. Non correggere automaticamente accenti o punteggiatura. Verificare l’INI con il produttore se il testo visualizzato è inatteso.
+
+In assenza di manifest, il controllo dell’ETL al termine della lettura viene ripetuto dopo l’attesa del blocco SQL, appena prima di `PreparaCaricamento`. La verifica usa apertura, dimensione e data, senza una seconda lettura dei dati. Non rileva una sostituzione a parità di dimensione e data, né cambiamenti dopo l’ultimo controllo. Un manifest arrivato dopo il commit non riapre il lotto. Confrontare il registro con il riscontro all’origine e, se serve una rettifica, concordare un nuovo lotto. La soluzione affidabile resta la pubblicazione del manifest prima del file definitivo.
 
 ### 12.4 Timeout SQL (P1.01)
 
@@ -807,7 +839,7 @@ Use synthetic or properly anonymized data for development, testing, and demonstr
 
 **Fase 1 chiusa** con [`v1.1.0-alpha.6`](https://github.com/andreasbrana/ETL.TariUtentiSepi/releases/tag/v1.1.0-alpha.6). Le [conferme successive al verbale](ROADMAP.md#punto-di-partenza) completano le verifiche operative di P0.
 
-La [Fase 2](ROADMAP.md) è in corso. La [PR #16](https://github.com/andreasbrana/ETL.TariUtentiSepi/pull/16) ha integrato i timeout di P1.01. La [PR #17](https://github.com/andreasbrana/ETL.TariUtentiSepi/pull/17) ha allineato le date di occupazione ai CSV SEPi. [P1.02](ROADMAP.md#p102--gestione-delle-eccezioni-e-indicazioni-per-il-recupero) introduce le indicazioni di recupero.
+La [Fase 2](ROADMAP.md) è in corso. La [PR #16](https://github.com/andreasbrana/ETL.TariUtentiSepi/pull/16) ha integrato i timeout di P1.01. La [PR #17](https://github.com/andreasbrana/ETL.TariUtentiSepi/pull/17) ha allineato le date di occupazione ai CSV SEPi. La [PR #18](https://github.com/andreasbrana/ETL.TariUtentiSepi/pull/18) ha introdotto le indicazioni di recupero. [P1.03](ROADMAP.md#p103--validazione-del-csv-e-consegna-sepi) verifica il tracciato e la consegna.
 
 | Componente | Stato |
 |---|---|
@@ -816,7 +848,7 @@ La [Fase 2](ROADMAP.md) è in corso. La [PR #16](https://github.com/andreasbrana
 | Metadati SQL e documentazione del database | Disponibili |
 | Sicurezza delle connessioni e privilegi | Autenticazione Windows o SQL con DPAPI, TLS, ruolo dedicato e procedura di preparazione (P0.06) |
 | Configurazione operativa | Lettura INI disponibile; codifica e separatore terminale obbligatori (P0.03-bis); controllo percentuale della cardinalità configurabile |
-| Acquisizione del CSV e validazione del tracciato | Controlli strutturali e protezione dai flussi senza record implementati (P0.03); parser adeguato allo snapshot esaminato (P0.03-bis); tracciato da formalizzare con SEPi |
+| Acquisizione del CSV e validazione del tracciato | Controllo delle 30 colonne e della codifica. [Specifiche da confermare](#54-caratteristiche-del-tracciato) con SEPi |
 | Integrità del file sorgente | Manifest con verifica del lotto, dimensione, SHA-256 e conteggio. Modalità transitoria esplicita per il solo CSV (P0.08, §12.3) |
 | Migrazione di `UTENTI` | [Aggiornamento a tabella vuota](Database/README.md#78-aggiornamento-p009) e [conversione dello snapshot esistente](Database/README.md#79-aggiornamento-p009-bis) |
 | Elaborazione dei record | Conversione e controllo di NCF, superficie e date di occupazione (P0.09 e P1.01-bis, §6.2) |
@@ -825,7 +857,7 @@ La [Fase 2](ROADMAP.md) è in corso. La [PR #16](https://github.com/andreasbrana
 | Errore durante il commit | Verifica del tentativo su una nuova sessione SQL, senza nuovo caricamento (P0.05-bis) |
 | Logging applicativo e codici di uscita | Esito e codici di uscita (§13.3), identificativo comune al registro SQL, durata, conteggi, categoria e [indicazioni di recupero](#p102--recupero-dopo-un-errore) (P0.07 e P1.02) |
 | Test automatici | [Parser e cardinalità](Tests/P0.03/) e [propagazione degli esiti](Tests/P0.04/) |
-| Collaudo di integrazione | [220 prove di integrazione](Tests/P0.04-bis/) su SQL Server 2022 Express, compatibilità 160 |
+| Collaudo di integrazione | [262 prove di integrazione](Tests/P0.04-bis/) su SQL Server 2022 Express, compatibilità 160 |
 | Collaudo funzionale nell’ambiente operativo | Concluso con successo per la Fase 1 |
 
 ## 18. Technical documentation

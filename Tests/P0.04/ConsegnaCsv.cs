@@ -58,6 +58,41 @@ namespace ETL.TariUtentiSepi.Tests
                     p.Verifica(1, "", "categoria=Configurazione", logAtteso: false);
                 });
 
+            // L'estensione è configurabile. Il suffisso del manifest si aggiunge al nome completo.
+            foreach (bool transitoria in new[] { false, true })
+            {
+                string modalita = transitoria ? solo : "modalita_consegna=manifest";
+                void ConsegnaTesto(Prova p, string testo)
+                {
+                    Configura(p, modalita);
+                    File.WriteAllText(p.Ini, File.ReadAllText(p.Ini).Replace("estensione=.csv", "estensione=.txt")
+                        .Replace("codifica_csv=utf-8", "codifica_csv=windows-1252"));
+                    string file = Path.ChangeExtension(p.FileLotto, ".txt");
+                    Consegna(file, Ultimo, testo);
+                    if (transitoria)
+                        File.Delete(file + ".manifest");
+                    File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddMinutes(-5));
+                }
+
+                yield return ($"P1.03 tracciato .txt in {modalita}", p =>
+                {
+                    ConsegnaTesto(p, Csv("A", 3));
+                    Esecuzione traccia = new();
+                    Lettore(p, traccia).OttieneDati();
+                    VerificaCondizione(traccia.ConManifest == !transitoria && traccia.Validate == 3,
+                        "controllo della consegna .txt inatteso");
+                });
+                yield return ($"P1.03 tracciato .txt con colonna aggiuntiva in {modalita}", p =>
+                {
+                    ConsegnaTesto(p, Csv("A", 3).Replace(";\n", ";" + Riservato + ";\n"));
+                    p.Verifica(1, passi, "attese 30 colonne, trovate 31", transitoria ? "-a -p" : "-a",
+                        parserReale: true);
+                    VerificaCondizione(p.Stderr.Contains("file_sha256=") && !p.Output.Contains("inizio scrittura") &&
+                        p.Stderr.Contains("categoria=Validazione lette=0 validate=0 caricate=0 scartate=0") &&
+                        p.Stderr.Contains("recupero=Correggere"), "intestazione .txt accettata o log non conforme");
+                });
+            }
+
             yield return ("Manifest predefinito assente, nessun ripiego sul lotto precedente", p =>
             {
                 p.CreaLotti();

@@ -243,6 +243,86 @@ namespace ETL.TariUtentiSepi.Tests
                     });
         }
 
+        private static IEnumerable<(string Nome, Action Esegui)> ProveTracciato()
+        {
+            foreach (bool terminale in new[] { false, true })
+            {
+                string fine = terminale ? ";\n" : "\n";
+                string riga = Riga(CreaRecord());
+                foreach (int posizione in new[] { 0, 15, 30 })
+                    yield return ($"P1.03 colonna aggiuntiva in posizione {posizione + 1}, terminale {terminale}", () =>
+                    {
+                        var nomi = Intestazione.ToList();
+                        var valori = CreaRecord().ToList();
+                        nomi.Insert(posizione, "RISERVATO");
+                        valori.Insert(posizione, "VALORE_RISERVATO");
+                        Esecuzione traccia = new();
+                        Utenze utenze = new(null, "20261217", traccia);
+                        Legge(utenze, Header + fine + riga + fine, terminale);
+                        try
+                        {
+                            Legge(utenze, Riga(nomi.ToArray()) + fine + Riga(valori.ToArray()) + fine, terminale);
+                            throw new Exception("Acquisita una colonna aggiuntiva.");
+                        }
+                        catch (ErroreProcedura e)
+                        {
+                            Asserisce(e.Message.Contains("attese 30 colonne, trovate 31") &&
+                                !e.Message.Contains("RISERVATO") && traccia.Lette == 0 && traccia.Validate == 0);
+                        }
+                        Rifiuta(() => utenze.SovrascriveDati());
+                    });
+
+                yield return ($"P1.03 intestazione sostituita a parità di colonne, terminale {terminale}", () =>
+                    RifiutaCsv(Header.Replace("Codice soggetto", "Sostituzione") + fine + riga + fine, terminale));
+                yield return ($"P1.03 colonne riordinate e spazi nei nomi, terminale {terminale}", () =>
+                {
+                    var utenze = NuovaUtenza();
+                    var nomi = Intestazione.Reverse().Select(n => " " + n.ToUpperInvariant() + " ").ToArray();
+                    Legge(utenze, Riga(nomi) + fine + Riga(CreaRecord().Reverse().ToArray()) + fine, terminale);
+                    AsserisceValore(utenze, "Codice soggetto", "00000001");
+                    AsserisceValore(utenze, "Data inizio occupazione", new DateTime(2024, 2, 29));
+                });
+            }
+
+            foreach (string codifica in new[] { "windows-1252", "utf-8" })
+                yield return ($"P1.03 testo letterale e spazi preservati in {codifica}", () =>
+                {
+                    const string valore = "\t\"Città d’Oro ' ^*+_:\u00A0";
+                    var utenze = NuovaUtenza();
+                    string csv = Header + ";\n" + Riga(CreaRecord(valore)) + ";";
+                    LeggeBytes(utenze, Encoding.GetEncoding(codifica).GetBytes(csv), codifica);
+                    AsserisceValore(utenze, "Nome", valore);
+                });
+
+            yield return ("P1.03 UTF-8 senza BOM compatibile anche con Windows-1252, nessuna autodetezione", () =>
+            {
+                var utenze = NuovaUtenza();
+                byte[] csv = Encoding.UTF8.GetBytes(Header + ";\n" + Riga(CreaRecord("Città")) + ";");
+                LeggeBytes(utenze, csv, "windows-1252");
+                AsserisceValore(utenze, "Nome", Encoding.GetEncoding(1252).GetString(Encoding.UTF8.GetBytes("Città")));
+            });
+
+            byte[] valido = Encoding.UTF8.GetBytes(Header + ";\n" + Riga(CreaRecord()) + ";\n");
+            foreach (string carattere in new[] { "à", "€", "\U0001F600" })
+            {
+                byte[] bytes = Encoding.UTF8.GetBytes(carattere);
+                foreach (int n in Enumerable.Range(1, bytes.Length - 1))
+                    yield return ($"P1.03 UTF-8 incompleto a fine file, {n} byte su {bytes.Length}", () =>
+                        RifiutaBytes(valido.Concat(bytes.Take(n)).ToArray(), "utf-8"));
+
+                yield return ($"P1.03 UTF-8 valido in ultima posizione, {bytes.Length} byte", () =>
+                {
+                    var utenze = NuovaUtenza();
+                    // Sposta Nome in ultima posizione per lasciare il carattere alla fine del flusso.
+                    string UltimoNome(string[] campi) =>
+                        Riga(campi.Where((_, i) => i != 2).Concat(new[] { campi[2] }).ToArray());
+                    string csv = UltimoNome(Intestazione) + "\n" + UltimoNome(CreaRecord(carattere));
+                    LeggeBytes(utenze, Encoding.UTF8.GetBytes(csv), "utf-8", terminale: false);
+                    AsserisceValore(utenze, "Nome", carattere);
+                });
+            }
+        }
+
         private static int Main()
         {
             string record = Riga(CreaRecord());
@@ -291,7 +371,7 @@ namespace ETL.TariUtentiSepi.Tests
                 ("Record vuoto dopo un record valido", () => RifiutaCsv(csvValido + "\n" + new string(Separatore, 29))),
                 ("Record con sole virgolette letterali", () => RifiutaCsv(Header + "\n" + Riga(Enumerable.Repeat("\"\"", 30).ToArray()))),
                 ("Virgolette letterali conservate senza terminatore", () => VerificaVirgolette("\"SINTETICO\"", false)),
-                ("Record vuoto nelle colonne importate con campo aggiuntivo valorizzato", () => RifiutaCsv(Header + ";Extra\n" + new string(Separatore, 30) + "X")),
+                ("Intestazione con campo aggiuntivo e record altrimenti vuoto", () => RifiutaCsv(Header + ";Extra\n" + new string(Separatore, 30) + "X")),
                 ("Record privo di valori utili dopo normalizzazione", () =>
                 {
                     var campi = Enumerable.Repeat(string.Empty, 30).ToArray();
@@ -304,7 +384,7 @@ namespace ETL.TariUtentiSepi.Tests
                 ("Unicode supplementare oltre limite UTF-16", () => RifiutaCsv(Header + "\n" + Riga(CreaRecord(string.Concat(Enumerable.Repeat("\U0001F600", 33)))))),
                 ("CSV valido", () => Legge(NuovaUtenza(), csvValido)),
                 ("Colonne riordinate", () => Legge(NuovaUtenza(), Riga(Intestazione.Reverse().ToArray()) + "\n" + Riga(CreaRecord().Reverse().ToArray()))),
-                ("Colonna aggiuntiva ammessa", () => Legge(NuovaUtenza(), Header + ";Extra\n" + record + ";X")),
+                ("Colonna aggiuntiva rifiutata", () => RifiutaCsv(Header + ";Extra\n" + record + ";X")),
                 ("Righe fisicamente vuote ignorate", () => Legge(NuovaUtenza(), Header + "\n\n   \n" + record + "\n\n")),
                 ("Fallimento dopo acquisizione precedente", () =>
                 {
@@ -395,7 +475,7 @@ namespace ETL.TariUtentiSepi.Tests
                 ("Soglia oltre 100", () => SogliaNonValida("100.01")),
                 ("Soglia con virgola", () => SogliaNonValida("12,5")),
                 ("Soglia non numerica", () => SogliaNonValida("abc"))
-            }.Concat(ProveTipi()).ToArray();
+            }.Concat(ProveTipi()).Concat(ProveTracciato()).ToArray();
 
             int errori = 0;
             foreach (var test in tests)

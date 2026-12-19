@@ -1,6 +1,6 @@
 # Fase 2 · Consolidamento dell’affidabilità
 
-**Fase in corso.** P1.01 è stato integrato con la [PR #16](https://github.com/andreasbrana/ETL.TariUtentiSepi/pull/16). La [PR #17](https://github.com/andreasbrana/ETL.TariUtentiSepi/pull/17) ha completato P1.01-bis. Segue [P1.02](#p102--gestione-delle-eccezioni-e-indicazioni-per-il-recupero).
+**Fase in corso.** P1.01 è stato integrato con la [PR #16](https://github.com/andreasbrana/ETL.TariUtentiSepi/pull/16). La [PR #17](https://github.com/andreasbrana/ETL.TariUtentiSepi/pull/17) ha completato P1.01-bis. P1.02 è stato integrato con la [PR #18](https://github.com/andreasbrana/ETL.TariUtentiSepi/pull/18). Segue [P1.03](#p103--validazione-del-csv-e-consegna-sepi).
 
 L’obiettivo è proteggere l’ultimo snapshot valido in caso di rallentamenti, errori o esecuzioni concorrenti. Lo scheduler continua a ricevere `0` per il successo e `1` per il fallimento. In caso di errore il log deve consentire all’operatore di distinguere un rollback riuscito, una pubblicazione già confermata e un esito incerto.
 
@@ -90,6 +90,12 @@ Estendere la [classificazione degli errori](ETL.TariUtentiSepi/Classi/Esecuzione
 Confrontare le specifiche disponibili con il [tracciato osservato](README.md#62-transform--elaborazione-e-validazione). Distinguere le convenzioni confermate da SEPi da quelle ancora da concordare. Conservare le regole P0.09 per numeri, zeri iniziali e identificativi catastali e il formato delle date di P1.01-bis. Ogni variazione richiede una decisione esplicita sul dato interessato.
 
 **Accettazione.** Provare consegna parziale, cambio di codifica, colonne mancanti o aggiuntive, manifest tardivo e file troncato dopo una riga completa. Documentare quali anomalie intercetta ciascuna [modalità di consegna](README.md#123-consegna-del-csv-p008). In `solo_csv` un file stabile può essere incompleto. Verificare l’avviso di garanzie ridotte. Un manifest presente ma errato deve bloccare il lotto prima della scrittura.
+
+### Decisioni di P1.03
+
+- Richiedere esattamente le [30 colonne attese](README.md#54-caratteristiche-del-tracciato), in qualunque ordine. Rifiutare le colonne aggiuntive prima di leggere i record. Conservare le regole sui valori originali.
+- Verificare anche la sequenza finale UTF-8. In `solo_csv` senza manifest ripetere il controllo di consegna dopo l’attesa del blocco SQL e prima di modificare i dati.
+- Confrontare le [garanzie delle due modalità](README.md#p103--controlli-sulla-consegna) tramite [prove su SQL Server 2022](Tests/P0.04-bis/TracciatoSepi.cs). Resta aperta con SEPi la formalizzazione delle caratteristiche osservate e di un riscontro indipendente all’origine.
 
 ## P1.04 – Concorrenza e ripresa dopo un’interruzione
 

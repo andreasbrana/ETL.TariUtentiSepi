@@ -38,6 +38,7 @@ namespace ETL.TariUtentiSepi.Classi
 
         // Indica che l'intero CSV è stato letto e validato senza errori.
         private bool _datiValidati;
+        private (string File, long Dimensione, DateTime Modifica)? _soloCsv;
 
         // Transazione SQL in uso.
         private SqlTransaction _transazione;
@@ -372,10 +373,8 @@ namespace ETL.TariUtentiSepi.Classi
                     manifest.VerificaContenuto(sha.Hash, _esecuzione.Validate);
                 else
                 {
-                    // Non ignorare un controllo arrivato mentre si leggeva il CSV.
-                    using var tardivo = ManifestCsv.Apre(fileAggiornamento, obbligatorio: false);
-                    if (tardivo != null)
-                        throw new ErroreProcedura("manifest arrivato durante la lettura, ripetere la verifica");
+                    VerificaAssenzaManifest(fileAggiornamento);
+                    _soloCsv = (fileAggiornamento, dimensione, modifica);
                 }
             }
             catch (IOException causa) when ((causa.HResult & 0xFFFF) is 32 or 33)
@@ -387,6 +386,38 @@ namespace ETL.TariUtentiSepi.Classi
             catch
             {
                 AzzeraAcquisizione();
+                throw;
+            }
+        }
+
+        private static void VerificaAssenzaManifest(string file)
+        {
+            using var tardivo = ManifestCsv.Apre(file, obbligatorio: false);
+            if (tardivo != null)
+                throw new ErroreProcedura("manifest arrivato dopo l'inizio della lettura, verificare la consegna e riprovare");
+        }
+
+        // Durante l'attesa del blocco SQL il trasferimento può essere ripreso o completato.
+        // In solo_csv il primo controllo di stabilità non autorizza a ignorare un manifest tardivo.
+        private void RicontrollaSoloCsv()
+        {
+            if (!_soloCsv.HasValue)
+                return;
+
+            _esecuzione.Fase = Fase.IntegritaSorgente;
+            var (file, dimensione, modifica) = _soloCsv.Value;
+            try
+            {
+                using var csv = File.OpenRead(file);
+                if (csv.Length != dimensione || File.GetLastWriteTimeUtc(file) != modifica)
+                    throw new ErroreProcedura("CSV modificato dopo la lettura, verificare la consegna e riprovare");
+                VerificaAssenzaManifest(file);
+            }
+            catch (Exception errore)
+            {
+                AzzeraAcquisizione();
+                if (errore is IOException or UnauthorizedAccessException)
+                    throw new ErroreProcedura("CSV non più disponibile o in scrittura dopo la lettura", errore);
                 throw;
             }
         }
@@ -441,6 +472,9 @@ namespace ETL.TariUtentiSepi.Classi
             if (bomNonSupportato || (bomUtf8 && codifica.CodePage != 65001))
                 throw new ErroreProcedura("BOM del file CSV incompatibile con la codifica configurata");
 
+            if (codifica.CodePage == 65001)
+                VerificaFineUtf8(flusso, posizione, codifica);
+
             // Il solo BOM UTF-8 coerente con la configurazione viene consumato.
             flusso.Position = posizione + (bomUtf8 ? 3 : 0);
 
@@ -453,6 +487,33 @@ namespace ETL.TariUtentiSepi.Classi
             }
             return new StreamReader(flusso, codifica, detectEncodingFromByteOrderMarks: false,
                 bufferSize: 1024, leaveOpen: sha == null);
+        }
+
+        // StreamReader su .NET Framework può ignorare i byte di un carattere incompleto a EOF.
+        // Decodificare esplicitamente l'ultima sequenza, poi il chiamante riposiziona il flusso.
+        private static void VerificaFineUtf8(Stream flusso, long inizio, Encoding codifica)
+        {
+            int quanti = (int)Math.Min(4, flusso.Length - inizio);
+            if (quanti <= 0)
+                return;
+
+            flusso.Position = flusso.Length - quanti;
+            using var lettore = new BinaryReader(flusso, Encoding.ASCII, leaveOpen: true);
+            byte[] coda = lettore.ReadBytes(quanti);
+            if (coda.Length != quanti)
+                throw new ErroreProcedura("CSV incompleto durante il controllo della codifica");
+
+            int primo = quanti - 1;
+            while (primo > 0 && (coda[primo] & 0xC0) == 0x80)
+                primo--;
+            try
+            {
+                codifica.GetCharCount(coda, primo, quanti - primo);
+            }
+            catch (DecoderFallbackException)
+            {
+                throw new ErroreProcedura("sequenza UTF-8 incompleta o non valida alla fine del CSV");
+            }
         }
 
         // Il TextReader consente di esercitare la stessa validazione con dati sintetici, senza accedere a SQL Server.
@@ -488,6 +549,11 @@ namespace ETL.TariUtentiSepi.Classi
                         throw new ErroreProcedura(
                             $"nel file CSV manca la colonna attesa '{colonna.ColumnName}'");
                 }
+
+                // Dopo il controllo dei nomi ogni colonna in più è estranea al tracciato.
+                if (intestazione.Length != _tabellaDati.Columns.Count)
+                    throw new ErroreProcedura(
+                        $"intestazione CSV: attese {_tabellaDati.Columns.Count} colonne, trovate {intestazione.Length}");
 
                 string riga;
                 long numeroRiga = 1;
@@ -563,6 +629,7 @@ namespace ETL.TariUtentiSepi.Classi
         private void AzzeraAcquisizione()
         {
             _datiValidati = false;
+            _soloCsv = null;
             _tabellaDati.Clear();
         }
 
@@ -720,6 +787,7 @@ namespace ETL.TariUtentiSepi.Classi
                     VerificaSchemaRegistro();
                     VerificaSchemaUtenti();
                     VerificaCardinalita();
+                    RicontrollaSoloCsv();
                     _esecuzione.Fase = Fase.Caricamento;
                     CancellaDati();
                     InserisceDati();
