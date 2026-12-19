@@ -1,6 +1,6 @@
 # Fase 2 · Consolidamento dell’affidabilità
 
-**Fase in corso.** P1.01 è stato integrato con la [PR #16](https://github.com/andreasbrana/ETL.TariUtentiSepi/pull/16). La [PR #17](https://github.com/andreasbrana/ETL.TariUtentiSepi/pull/17) ha completato P1.01-bis. P1.02 è stato integrato con la [PR #18](https://github.com/andreasbrana/ETL.TariUtentiSepi/pull/18). La [PR #19](https://github.com/andreasbrana/ETL.TariUtentiSepi/pull/19) ha completato P1.03. Segue [P1.04](#p104--concorrenza-e-ripresa-dopo-uninterruzione).
+**Fase in corso.** P1.01 è stato integrato con la [PR #16](https://github.com/andreasbrana/ETL.TariUtentiSepi/pull/16). La [PR #17](https://github.com/andreasbrana/ETL.TariUtentiSepi/pull/17) ha completato P1.01-bis. P1.02 è stato integrato con la [PR #18](https://github.com/andreasbrana/ETL.TariUtentiSepi/pull/18). La [PR #19](https://github.com/andreasbrana/ETL.TariUtentiSepi/pull/19) ha completato P1.03. La [PR #20](https://github.com/andreasbrana/ETL.TariUtentiSepi/pull/20) ha completato P1.04. Segue [P1.05](#p105--credenziali-e-privilegi-sql-server).
 
 L’obiettivo è proteggere l’ultimo snapshot valido in caso di rallentamenti, errori o esecuzioni concorrenti. Lo scheduler continua a ricevere `0` per il successo e `1` per il fallimento. In caso di errore il log deve consentire all’operatore di distinguere un rollback riuscito, una pubblicazione già confermata e un esito incerto.
 
@@ -114,6 +114,12 @@ Estendere le [prove di concorrenza](Tests/P0.04-bis/ConcorrenzaERiconciliazione.
 Verificare il rinnovo delle credenziali SQL protette con DPAPI e l’esecuzione con autenticazione Windows. Mantenere TLS con verifica del certificato e il [ruolo ETL dedicato](Database/README.md#77-privilegi-di-esecuzione-p006).
 
 **Accettazione.** Provare il profilo Windows errato, il file DPAPI non utilizzabile, il certificato non attendibile e la mancanza di un privilegio necessario. Ogni errore deve impedire la pubblicazione senza ripiego su altre credenziali. Verificare il successivo avvio con l’identità corretta, senza divulgare segreti o ampliare i privilegi. Distinguere le prove sul runner dai controlli sull’account di servizio.
+
+### Decisioni di P1.05
+
+- Verificare la rotazione di un login SQL temporaneo con lo [script distribuito](Strumenti/Proteggi-PasswordSql.ps1) e un [secondo profilo Windows](Tests/P0.04-bis/ProfiloWindows.cs). Coprire la vecchia password, il profilo errato e il file in uso esclusivo.
+- Provare il certificato non attendibile con entrambi i metodi. Verificare [identità, metodo e privilegi](Tests/P0.04-bis/Credenziali.cs) durante la registrazione. Dopo un diniego rimuovere soltanto il diniego e riprovare lo stesso lotto.
+- Usare esclusivamente risorse temporanee del runner per le prove negative. Riservare il [controllo con l’account di servizio](README.md#p105--rinnovo-e-verifica-con-laccount-di-servizio) alla verifica operativa della candidata P1.
 
 ## P1.06 – Collaudo integrato e chiusura di P1
 

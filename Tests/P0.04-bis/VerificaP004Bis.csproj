@@ -17,6 +17,7 @@
     <Reference Include="System" />
     <Reference Include="System.Core" />
     <Reference Include="System.Data" />
+    <Reference Include="System.DirectoryServices.AccountManagement" />
     <Reference Include="System.Security" />
     <Reference Include="System.Xml" />
   </ItemGroup>
@@ -25,6 +26,8 @@
     <Compile Include="..\FlussoSintetico.cs" Link="FlussoSintetico.cs" />
     <Compile Include="ConsegnaCsv.cs" />
     <Compile Include="Sicurezza.cs" />
+    <Compile Include="Credenziali.cs" />
+    <Compile Include="ProfiloWindows.cs" />
     <Compile Include="Tracciabilita.cs" />
     <Compile Include="EsitoCommit.cs" />
     <Compile Include="TimeoutSql.cs" />
