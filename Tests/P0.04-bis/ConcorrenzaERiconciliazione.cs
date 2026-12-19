@@ -80,18 +80,22 @@ namespace ETL.TariUtentiSepi.Tests
                 OBJECT_ID(N'tari_utenti_sepi.UTENTI', N'U'));
             DECLARE @esito int;";
 
-        private void BloccaPubblicazione()
+        private void BloccaPubblicazione() => BloccaRisorsa(Risorsa);
+
+        private void BloccaRisorsa(string dichiarazione)
         {
-            if ((int)_db.Valore(Risorsa + @"
+            if ((int)_db.Valore(dichiarazione + @"
                 EXEC @esito = sys.sp_getapplock @Resource = @risorsa, @DbPrincipal = 'public',
                     @LockMode = 'Exclusive', @LockOwner = 'Session', @LockTimeout = 0;
                 SELECT @esito;") != 0)
                 throw new InvalidOperationException("Blocco di prova non acquisito.");
         }
 
-        private void SbloccaPubblicazione()
+        private void SbloccaPubblicazione() => SbloccaRisorsa(Risorsa);
+
+        private void SbloccaRisorsa(string dichiarazione)
         {
-            if ((int)_db.Valore(Risorsa + @"
+            if ((int)_db.Valore(dichiarazione + @"
                 EXEC @esito = sys.sp_releaseapplock @Resource = @risorsa,
                     @DbPrincipal = 'public', @LockOwner = 'Session';
                 SELECT @esito;") != 0)
@@ -111,6 +115,22 @@ namespace ETL.TariUtentiSepi.Tests
                 Thread.Sleep(40);
             }
             throw new InvalidDataException($"Attesi {numero} processi in coda sul blocco SQL.");
+        }
+
+        private static (string A, string B) TracceConcorrenti(string log,
+            (int Codice, string Testo) a, (int Codice, string Testo) b)
+        {
+            if (Regex.Matches(log, "AVVIO PROCEDURA").Count != 2 ||
+                Regex.Matches(log, "CONCLUSIONE PROCEDURA|FALLIMENTO PROCEDURA").Count != 2)
+                throw new InvalidDataException("Log condiviso incompleto.");
+
+            Guid idA = IdEsecuzione(a.Testo), idB = IdEsecuzione(b.Testo);
+            if (idA == idB)
+                throw new InvalidDataException("Le due esecuzioni concorrenti hanno lo stesso identificativo.");
+            string logA = EventiDi(log, idA), logB = EventiDi(log, idB);
+            VerificaTraccia(logA, a.Testo, a.Codice);
+            VerificaTraccia(logB, b.Testo, b.Codice);
+            return (logA, logB);
         }
 
         private void VerificaProcessiConcorrenti(bool stessoLotto)
@@ -145,17 +165,9 @@ namespace ETL.TariUtentiSepi.Tests
             var a = primo.Result;
             var b = secondo.Result;
             string log = LeggeLog();
-            if (Regex.Matches(log, "AVVIO PROCEDURA").Count != 2 ||
-                Regex.Matches(log, "CONCLUSIONE PROCEDURA|FALLIMENTO PROCEDURA").Count != 2 ||
-                log.Contains("Rollback non riuscito"))
-                throw new InvalidDataException("Log condiviso incompleto o rollback fallito.");
-
-            Guid idA = IdEsecuzione(a.Testo), idB = IdEsecuzione(b.Testo);
-            if (idA == idB)
-                throw new InvalidDataException("Le due esecuzioni concorrenti hanno lo stesso identificativo.");
-            string logA = EventiDi(log, idA), logB = EventiDi(log, idB);
-            VerificaTraccia(logA, a.Testo, a.Codice);
-            VerificaTraccia(logB, b.Testo, b.Codice);
+            var (logA, logB) = TracceConcorrenti(log, a, b);
+            if (log.Contains("Rollback non riuscito"))
+                throw new InvalidDataException("Rollback fallito.");
             if (stessoLotto)
             {
                 if (a.Codice != 0 || b.Codice != 0 || !log.Contains("lotto già acquisito, nessuna modifica") ||
