@@ -41,7 +41,7 @@ BEGIN TRY
     -- Aggiunge una proprietà estesa (metadato documentale) allo schema appena creato per descriverne lo scopo nel catalogo di sistema
     EXEC sys.sp_addextendedproperty 
         @name = N'MS_Description',                                                  -- Nome standard riconosciuto dagli strumenti SQL (SSMS, generatori doc)
-        @value = N'Schema contenente le tabelle degle utenti TARI gestita da SEPi', -- Testo descrittivo dello schema
+        @value = N'Schema contenente le tabelle degli utenti TARI gestiti da SEPi', -- Testo descrittivo dello schema
         @level0type = N'SCHEMA', @level0name = N'tari_utenti_sepi';                 -- Specifica che l'oggetto target è lo schema 'tari_utenti_sepi'
 
     -- Conferma definitivamente tutte le operazioni eseguite nella transazione
