@@ -16,6 +16,7 @@ namespace ETL.TariUtentiSepi.Tests
             string finale = UltimoEvento(LeggeLog());
             Match scadenza = Regex.Match(finale, $@"timeout operazione={operazione} limite_s={limite} attesa_ms=(\d+)");
             if (!long.TryParse(scadenza.Groups[1].Value, out long attesa) ||
+                !finale.Contains(operazione == "verifica_commit_lettura" ? "recupero=Verificare" : "recupero=Riprovare") ||
                 attesa < limite * 1000 - 500 || attesa > durata || durata > (limite + 10) * 1000 ||
                 finale.Contains("preparazione_ms=") != (operazione is "preparazione" or "copia" or "verifica_commit_lettura") ||
                 finale.Contains("copia_ms=") != (operazione is "copia" or "verifica_commit_lettura"))

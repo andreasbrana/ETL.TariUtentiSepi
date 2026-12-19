@@ -1,6 +1,6 @@
 # Fase 2 · Consolidamento dell’affidabilità
 
-**Fase in corso.** P1.01 è stato integrato con la [PR #16](https://github.com/andreasbrana/ETL.TariUtentiSepi/pull/16). [P1.01-bis](#p101-bis--formato-delle-date-di-occupazione) precede P1.02.
+**Fase in corso.** P1.01 è stato integrato con la [PR #16](https://github.com/andreasbrana/ETL.TariUtentiSepi/pull/16). La [PR #17](https://github.com/andreasbrana/ETL.TariUtentiSepi/pull/17) ha completato P1.01-bis. Segue [P1.02](#p102--gestione-delle-eccezioni-e-indicazioni-per-il-recupero).
 
 L’obiettivo è proteggere l’ultimo snapshot valido in caso di rallentamenti, errori o esecuzioni concorrenti. Lo scheduler continua a ricevere `0` per il successo e `1` per il fallimento. In caso di errore il log deve consentire all’operatore di distinguere un rollback riuscito, una pubblicazione già confermata e un esito incerto.
 
@@ -78,6 +78,12 @@ Applicare il formato esatto `gg-MM-aaaa` a entrambe le [date nel CSV](README.md#
 Estendere la [classificazione degli errori](ETL.TariUtentiSepi/Classi/Esecuzione.cs) ai guasti concatenati. Una causa secondaria, come un errore nel rilascio della connessione, deve lasciare riconoscibili l’errore iniziale e l’eventuale pubblicazione già confermata.
 
 **Accettazione.** Simulare errore SQL seguito da rollback fallito, log indisponibile dopo il commit e disconnessione durante la verifica. Controllare un unico esito finale, i conteggi, la riservatezza e l’indicazione operativa anche su standard error se il log è indisponibile. Documentare per ciascun caso se occorre correggere la causa, riprovare o verificare manualmente il lotto.
+
+### Decisioni di P1.02
+
+- Conservare i codici dello scheduler, la categoria, l’identificativo e i contatori. Aggiungere all’esito negativo una sola [indicazione operativa](README.md#p102--recupero-dopo-un-errore) basata sullo stato del lotto e sui codici di errore.
+- Mantenere visibile la causa iniziale anche in caso di guasti al rollback, al rilascio o al log. Dare priorità allo stato della pubblicazione e sospendere i rilanci in caso di incertezza.
+- Eseguire le [prove sugli esiti](Tests/P0.04/Recupero.cs) e il [collaudo SQL Server 2022](Tests/P0.04-bis/Recupero.cs) con `-a` e `-a -p`. Verificare da una sessione indipendente snapshot, registro e identificativo del tentativo.
 
 ## P1.03 – Validazione del CSV e consegna SEPi
 

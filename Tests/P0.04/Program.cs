@@ -82,6 +82,7 @@ namespace ETL.TariUtentiSepi.Tests
             public string Flussi => Path.Combine(_cartella, "csv");
             public string FileLotto => Path.Combine(Flussi, $"test_{Ultimo}_sepi.csv");
             public string Output { get; private set; }
+            public string Stderr { get; private set; }
 
             public Prova()
             {
@@ -128,14 +129,14 @@ autenticazione=windows");
             public void Verifica(int atteso, string passi, string messaggio, string argomenti = "-a",
                 bool logAtteso = true, bool parserReale = false)
             {
-                using StringWriter console = new();
+                using StringWriter console = new(), diagnostica = new();
                 TextWriter uscita = Console.Out;
                 TextWriter errori = Console.Error;
                 int codice;
                 try
                 {
                     Console.SetOut(console);
-                    Console.SetError(console);
+                    Console.SetError(diagnostica);
                     codice = Applicazione.Esegue(argomenti.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries),
                         () => Db, (database, lotto, esecuzione) => parserReale
                             ? new Utenze(database, lotto, esecuzione) : Db.CreaUtenze(lotto, esecuzione), Ini);
@@ -149,7 +150,12 @@ autenticazione=windows");
                 VerificaCondizione(codice == atteso, $"codice {codice}, atteso {atteso}");
                 string eseguiti = string.Join(" ", Db.Passi);
                 VerificaCondizione(eseguiti == passi, $"passi eseguiti [{eseguiti}], attesi [{passi}]");
-                string output = Output = console.ToString();
+                Stderr = diagnostica.ToString();
+                string output = Output = console.ToString() + Stderr;
+                VerificaCondizione(atteso == 0 ? Stderr.Length == 0 :
+                    Regex.Matches(Stderr, "FALLIMENTO PROCEDURA").Count == 1 &&
+                    Regex.Matches(Stderr, "recupero=").Count == 1 && !console.ToString().Contains("FALLIMENTO PROCEDURA"),
+                    "esito o istruzione di recupero mancante, duplicata o sul canale errato");
                 VerificaCondizione(output.Contains(messaggio), "messaggio assente in console");
                 VerificaCondizione(!output.Contains(Riservato) && !output.Contains(_cartella), "dato riservato in console");
                 if (argomenti != "-?")
@@ -167,6 +173,8 @@ autenticazione=windows");
                 string log = File.ReadAllText(Log);
                 VerificaCondizione(log.Contains(messaggio) && !log.Contains(Riservato) && !log.Contains(_cartella),
                     "diagnostica del log errata");
+                if (atteso == 1)
+                    VerificaCondizione(log.Contains(Stderr), "esiti diversi in stderr e log");
                 VerificaCondizione(VerificaTraccia(log) == VerificaTraccia(output), "GUID diversi fra log e console");
                 VerificaCondizione(log.Contains(argomenti == "-a -p" ? "|P|" : "| |"), "indicatore lancio errato");
                 string esito = atteso == 0 ? "CONCLUSIONE PROCEDURA" : "FALLIMENTO PROCEDURA";
@@ -218,8 +226,9 @@ autenticazione=windows");
             const string scrittura = lettura + " scrittura rilascio";
 
             var tentativo = (Lotto: Ultimo, Id: Guid.NewGuid(), Attese: 3);
-            static void Esito((string Messaggio, int? Caricate) risultato, string atteso, int? caricate = null) =>
-                VerificaCondizione(risultato.Messaggio.Contains(atteso) && risultato.Caricate == caricate,
+            static void Esito((string Messaggio, int? Caricate, Recupero Azione) risultato, string atteso, int? caricate = null,
+                Recupero azione = Recupero.Verificare) =>
+                VerificaCondizione(risultato.Messaggio.Contains(atteso) && risultato.Caricate == caricate && risultato.Azione == azione,
                     $"esito commit inatteso, atteso {atteso}");
 
             var casi = new (string Nome, Action<Prova> Esegue)[]
@@ -394,7 +403,7 @@ autenticazione=windows");
                 }),
                 ("Prima acquisizione interrotta con tabelle vuote", p =>
                     Esito(Utenze.ValutaPubblicazione(tentativo, 0, (null, null), (false, null, null)),
-                        "ripetizione consentita", 0)),
+                        "ripetizione consentita", 0, Recupero.Riprovare)),
                 ("Storico assente con dati presenti dopo la riconnessione", p =>
                     Esito(Utenze.ValutaPubblicazione(tentativo, 1, (null, null), (false, null, null)),
                         "esito incerto")),
@@ -406,10 +415,10 @@ autenticazione=windows");
                         "esito incerto")),
                 ("Lotto confermato seguito da uno snapshot più recente", p =>
                     Esito(Utenze.ValutaPubblicazione(tentativo, 5, ("20261218", 5), (true, tentativo.Id, 3)),
-                        "snapshot già superato, non ripetere", 3)),
+                        "snapshot già superato, non ripetere", 3, Recupero.NonRipetere)),
                 ("Lotto assente con snapshot più recente", p =>
                     Esito(Utenze.ValutaPubblicazione(tentativo, 5, ("20261218", 5), (false, null, null)),
-                        "superato da un lotto successivo, non ripetere", 0)),
+                        "superato da un lotto successivo, non ripetere", 0, Recupero.NonRipetere)),
                 ("Errore di scrittura o commit", p =>
                 {
                     p.CreaLotti();
@@ -449,7 +458,7 @@ autenticazione=windows");
                 })
             };
 
-            casi = casi.Concat(ProveConsegna()).Concat(ProveTimeout()).ToArray();
+            casi = casi.Concat(ProveConsegna()).Concat(ProveTimeout()).Concat(ProveRecupero()).ToArray();
             int falliti = 0;
             foreach (var caso in casi)
             {

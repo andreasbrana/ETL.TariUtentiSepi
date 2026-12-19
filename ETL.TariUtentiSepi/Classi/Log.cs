@@ -73,26 +73,39 @@ $@"++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
             Esecuzione.Fase = Fase.Log;
             string righe = Formatta($"{messaggio} - codice=0 {Esecuzione.Conteggi}") + RIGA_DIVISORIA + RITORNO_A_CAPO;
             ScriveFile(righe);
-            Console.Write(righe);
+            // Il log contiene già l'esito definitivo. Un canale stdout chiuso non lo deve duplicare.
+            try { Console.Write(righe); }
+            catch (IOException) { Console.Error.Write(righe); }
         }
 
-        public void SegnalaFallimento(string dettaglio, string categoria)
+        public void SegnalaFallimento(string dettaglio, string categoria, Recupero recupero)
         {
-            string righe = Formatta($"FALLIMENTO PROCEDURA - {dettaglio} - codice=1 categoria={categoria} {Esecuzione.Conteggi}") +
+            string istruzioni = recupero switch
+            {
+                Recupero.NonRipetere => "non ripetere il lotto",
+                Recupero.Verificare => "sospendere i rilanci e verificare manualmente registro e UTENTI",
+                Recupero.Riprovare => "riprovare lo stesso lotto dopo la rimozione della causa",
+                _ => "correggere la causa prima del rilancio"
+            };
+            string Riepilogo() => Formatta($"FALLIMENTO PROCEDURA - {dettaglio}{Esecuzione.ErroriSecondari}" +
+                $" - recupero={recupero} ({istruzioni}) - codice=1 categoria={categoria} {Esecuzione.Conteggi}") +
                 RIGA_DIVISORIA + RITORNO_A_CAPO;
-            Console.Error.Write(righe);
-            if (_nomeFile == null)
-                return;
 
-            try
+            string righe = Riepilogo();
+            // Se è fallita la scrittura, non ripeterla. Il file potrebbe aver ricevuto parte dell'esito.
+            if (_nomeFile != null)
             {
-                ScriveFile(righe);
+                try
+                {
+                    ScriveFile(righe);
+                }
+                catch (ErroreProcedura errore)
+                {
+                    Esecuzione.Annota("Log", errore);
+                    righe = Riepilogo();
+                }
             }
-            catch (ErroreProcedura)
-            {
-                // Il log può essere la causa stessa del fallimento.
-                Console.Error.Write(Formatta("Impossibile registrare l'esito nel file di log."));
-            }
+            Console.Error.Write(righe);
         }
 
         private string Formatta(string messaggio) =>
@@ -127,6 +140,7 @@ $@"++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
             }
             catch (Exception causa)
             {
+                _nomeFile = null;
                 throw new ErroreProcedura("scrittura del file di log non riuscita", causa);
             }
         }

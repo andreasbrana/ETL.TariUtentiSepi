@@ -14,6 +14,8 @@ namespace ETL.TariUtentiSepi.Classi
         Validazione, IntegritaSorgente, Concorrenza, Caricamento, Integrita, Commit, Rollback, Rilascio
     }
 
+    internal enum Recupero { Correggere, Riprovare, Verificare, NonRipetere }
+
     /// <summary>Stato di un solo lancio. Nessun dato del contribuente né riferimento al CSV in memoria.</summary>
     internal sealed class Esecuzione
     {
@@ -24,6 +26,8 @@ namespace ETL.TariUtentiSepi.Classi
         public long Validate { get; set; }
         // Zero prima della pubblicazione. Null se non se ne può accertare l'esito.
         public int? Caricate { get; set; } = 0;
+        public Recupero? RecuperoLotto { get; set; }
+        public string ErroriSecondari { get; private set; }
         public string Lotto { get; private set; }
         public bool? ConManifest { get; set; }
         public long? PreparazioneMs { get; set; }
@@ -64,6 +68,43 @@ namespace ETL.TariUtentiSepi.Classi
                         return "Autorizzazione";
             }
             return Fase.ToString();
+        }
+
+        // Solo contesto tecnico e descrizioni filtrate, mai il messaggio grezzo del provider.
+        public void Annota(string operazione, Exception errore) =>
+            ErroriSecondari += $" - secondario={operazione} ({ErroreProcedura.Descrive(errore)})";
+
+        // Un Dispose in un normale using può sostituire l'eccezione che ha interrotto il lavoro.
+        public void Rilascia(IDisposable risorsa, string operazione, bool erroreInCorso)
+        {
+            try
+            {
+                risorsa?.Dispose();
+            }
+            catch (Exception errore)
+            {
+                if (!erroreInCorso)
+                {
+                    Fase = Fase.Rilascio;
+                    throw new ErroreProcedura($"{operazione} non riuscito ({ErroreProcedura.Descrive(errore)})", errore);
+                }
+                Annota(operazione, errore);
+            }
+        }
+
+        public Recupero DecideRecupero(Exception errore)
+        {
+            // Le evidenze sulla pubblicazione prevalgono su qualsiasi guasto successivo.
+            if (Caricate == null)
+                return Recupero.Verificare;
+            if (Caricate > 0)
+                return Recupero.NonRipetere;
+            if (RecuperoLotto.HasValue)
+                return RecuperoLotto.Value;
+            if ((Fase is Fase.Connessione or Fase.Concorrenza or Fase.Caricamento) &&
+                ErroreProcedura.TimeoutScaduto(errore))
+                return Recupero.Riprovare;
+            return Recupero.Correggere;
         }
 
         // Il primo record non valido interrompe la lettura. Non si scartano le righe valide in caso di rollback.

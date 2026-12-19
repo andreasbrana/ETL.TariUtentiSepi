@@ -24,6 +24,7 @@
     <Compile Include="..\FlussoSintetico.cs" Link="FlussoSintetico.cs" />
     <Compile Include="ConsegnaCsv.cs" />
     <Compile Include="TimeoutSql.cs" />
+    <Compile Include="Recupero.cs" />
     <ProjectReference Include="..\..\ETL.TariUtentiSepi\ETL.TariUtentiSepi.csproj">
       <Project>{F0BADC76-94CC-4378-B170-39F708D8D1B9}</Project>
       <Name>ETL.TariUtentiSepi</Name>

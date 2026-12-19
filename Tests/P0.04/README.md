@@ -27,6 +27,12 @@ Le [26 prove aggiuntive](ConsegnaCsv.cs) portano la suite a 74 casi. Verificano 
 
 Le [45 prove aggiuntive](TimeoutSql.cs) portano la suite a 119 casi. In entrambe le modalità di lancio verificano l’INI precedente, l’indipendenza dei due limiti, gli estremi ammessi e gli errori di formato, intervallo o duplicazione. Una configurazione errata deve produrre codice `1` e categoria `Configurazione` prima di aprire il log e senza chiamare `Connette`. Un ulteriore caso controlla il riconoscimento di un timeout incapsulato senza riportare il testo riservato dell’eccezione.
 
+## P1.02 – Guasti concatenati e recupero
+
+Le [14 prove aggiuntive](Recupero.cs) portano la suite a 133 casi. In entrambe le modalità si simulano errori di registro, lettura, copia, rilascio e scrittura del log, anche in sequenza. Sono coperti il commit confermato e il duplicato. Un timeout secondario non deve autorizzare il rilancio.
+
+La suite distingue standard output e standard error. Per ogni errore controlla che lo standard error riporti un solo fallimento e una sola indicazione di recupero. Se disponibile, il file di log deve contenere lo stesso riepilogo. La valutazione del registro verifica anche l’azione per lotti assenti, superati, confermati o incerti.
+
 ## Collaudo su Windows con SQL Server isolato
 
 Il [collaudo automatizzato P0.04-bis](../P0.04-bis/) comprende le prove di disconnessione di P0.05-bis. I test locali controllano anche la decisione da prendere in base a lotto, identificativo, cardinalità e presenza di snapshot successivi.
