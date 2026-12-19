@@ -220,7 +220,7 @@ Le [21 prove per modalità di lancio](TracciatoSepi.cs) verificano la [matrice d
 
 ## P1.04 – Concorrenza e ripresa dopo un’interruzione
 
-Le [prove di ripresa](Ripresa.cs) avviano due processi reali su un database temporaneo dedicato a ciascun caso. Si parte da un lotto di tre righe. Un trigger di prova ferma il primo processo alla riga 10.001, dopo un batch da 10.000 righe nella stessa transazione. La sessione amministrativa verifica in `sys.dm_exec_requests` e `sys.dm_tran_locks` che il primo processo attenda il blocco del collaudo e che il secondo attenda il blocco di pubblicazione del primo. Solo allora interrompe la sessione SQL del primo processo, subito oppure dopo la scadenza dell’attesa del secondo.
+Le [prove di ripresa](Ripresa.cs) avviano due processi reali su un database temporaneo dedicato a ciascun caso. Si parte da un lotto di tre righe. La sessione amministrativa trattiene un blocco condiviso su `UTENTI` finché il primo processo ha il blocco di pubblicazione e il secondo è in coda. Al rilascio del blocco condiviso inizia la copia. Un trigger di prova ferma il primo processo alla riga 10.001, dopo un batch da 10.000 righe nella stessa transazione. Il collaudo ricontrolla in `sys.dm_exec_requests` e `sys.dm_tran_locks` che il primo processo attenda il blocco del collaudo e che il secondo attenda il blocco di pubblicazione del primo. Solo allora interrompe la sessione SQL del primo processo, subito oppure dopo la scadenza dell’attesa del secondo.
 
 | Consegna al secondo processo | Interruzione entro il limite | Interruzione dopo il timeout di 10 s |
 |---|---|---|

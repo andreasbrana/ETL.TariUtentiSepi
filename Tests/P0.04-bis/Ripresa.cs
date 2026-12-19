@@ -79,24 +79,38 @@ namespace ETL.TariUtentiSepi.Tests
             BloccaRisorsa(RisorsaCopia);
             try
             {
-                primo = Task.Run(EsegueProcesso);
-                int titolare = AttendeSessioneBloccata();
-                // Il primo processo ha già chiuso il file. A parità di lotto si riusa la stessa consegna.
-                if (prefisso != "B")
-                    PreparaCsv(lotto, Csv(prefisso, 10001));
-                var tempo = Stopwatch.StartNew();
-                secondo = Task.Run(EsegueProcesso);
-                AttendeSessioneBloccata(titolare);
+                // Il secondo ETL deve raggiungere sp_getapplock prima che la preparazione
+                // della tabella possa bloccarne l'accesso ai metadati.
+                _db.Esegue(@"BEGIN TRANSACTION;
+                    SELECT COUNT_BIG(*) FROM tari_utenti_sepi.UTENTI WITH (TABLOCK, HOLDLOCK);");
+                int titolare, inCoda;
+                var tempo = new Stopwatch();
+                try
+                {
+                    primo = Task.Run(EsegueProcesso);
+                    titolare = AttendeSessioneBloccata(preparazione: true);
+                    // Il primo ha già chiuso il file e detiene il blocco di pubblicazione.
+                    if (prefisso != "B")
+                        PreparaCsv(lotto, Csv(prefisso, 10001));
+                    tempo.Start();
+                    secondo = Task.Run(EsegueProcesso);
+                    inCoda = AttendeSessioneBloccata(titolare);
+                }
+                finally
+                {
+                    _db.Esegue("ROLLBACK TRANSACTION");
+                }
+
+                // Confermare la stessa coppia durante il secondo batch, prima del guasto.
+                if (AttendeSessioneBloccata() != titolare || AttendeSessioneBloccata(titolare) != inCoda)
+                    throw new InvalidDataException("Sessioni concorrenti cambiate durante la copia.");
                 if (timeout)
                 {
                     secondo.GetAwaiter().GetResult();
                     VerificaTimeout(tempo, "blocco", 10);
+                    if (AttendeSessioneBloccata() != titolare)
+                        throw new InvalidDataException("Sessione di copia cambiata dopo il timeout.");
                 }
-
-                // Ricontrollare il login dedicato e la catena di attesa prima di
-                // interrompere la sola sessione che sta eseguendo il trigger.
-                if (AttendeSessioneBloccata() != titolare)
-                    throw new InvalidDataException("Sessione di copia cambiata.");
                 _db.Esegue($"KILL {titolare}");
             }
             finally
@@ -137,8 +151,11 @@ namespace ETL.TariUtentiSepi.Tests
 
         // Il primo ETL attende la sessione amministrativa, il secondo attende il primo.
         // Il tempo trascorso da solo non dimostra che ci sia stata contesa.
-        private int AttendeSessioneBloccata(int? bloccante = null)
+        private int AttendeSessioneBloccata(int? bloccante = null, bool preparazione = false)
         {
+            // In preparazione il primo ha già il blocco applicativo. Durante la
+            // copia attende quello del trigger. Il secondo resta in coda sul primo.
+            string stato = preparazione ? "GRANT" : "WAIT";
             var tempo = Stopwatch.StartNew();
             while (tempo.ElapsedMilliseconds < 7000)
             {
@@ -148,16 +165,19 @@ namespace ETL.TariUtentiSepi.Tests
                     AND r.blocking_session_id = {bloccante?.ToString() ?? "@@SPID"}
                     AND EXISTS (SELECT 1 FROM sys.dm_tran_locks l
                         WHERE l.request_session_id = r.session_id AND l.resource_database_id = DB_ID()
-                        AND l.resource_type = 'APPLICATION' AND l.request_status = 'WAIT'
+                        AND l.resource_type = 'APPLICATION' AND l.request_status = '{stato}'
                         AND l.request_owner_type = 'TRANSACTION' AND l.request_mode = 'X')
                     HAVING COUNT(*) = 1");
                 if (id != null && id != DBNull.Value)
                     return Convert.ToInt32(id);
                 Thread.Sleep(40);
             }
-            throw new InvalidDataException(bloccante.HasValue
-                ? "Secondo processo non osservato in attesa del primo."
-                : "Primo processo non osservato nel secondo batch.");
+            string fase = preparazione ? "preparazione del primo processo"
+                : bloccante.HasValue ? "attesa del secondo processo" : "secondo batch del primo processo";
+            object attese = _db.Valore($@"SELECT STRING_AGG(ISNULL(r.wait_type, N'attivo'), N', ')
+                FROM sys.dm_exec_requests r JOIN sys.dm_exec_sessions s ON s.session_id = r.session_id
+                WHERE r.database_id = DB_ID() AND s.original_login_name = '{_db.Utente}'");
+            throw new InvalidDataException($"Attesa non osservata per {fase}. Attese SQL rilevate: {attese}.");
         }
     }
 }
