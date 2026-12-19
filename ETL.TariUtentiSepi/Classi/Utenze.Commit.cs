@@ -29,23 +29,40 @@ namespace ETL.TariUtentiSepi.Classi
                 _database.Connessione.Close();
                 var esito = RileggePubblicazione(esecuzione, attese);
                 _esecuzione.Caricate = esito.Caricate;
+                _esecuzione.RecuperoLotto = esito.Azione;
                 return new ErroreProcedura($"{contesto} - {esito.Messaggio}", errore);
             }
             catch (Exception verifica)
             {
+                _esecuzione.Annota("VerificaCommit", verifica);
                 return new ErroreProcedura(
-                    $"{contesto} - esito incerto, verifica non riuscita ({ErroreProcedura.Descrive(verifica)}). " +
-                    "Verificare manualmente prima di riprovare",
+                    $"{contesto} - esito incerto, verifica non riuscita",
                     new AggregateException(errore, verifica));
             }
         }
 
-        private (string Messaggio, int? Caricate) RileggePubblicazione(Guid esecuzione, int attese)
+        private (string Messaggio, int? Caricate, Recupero Azione) RileggePubblicazione(Guid esecuzione, int attese)
         {
-            using SqlConnection connessione = _database.Configurazione.Accesso.ApreConnessione(verificaCommit: true);
-            using SqlTransaction verifica = connessione.BeginTransaction(IsolationLevel.Serializable);
-            AcquisisceBlocco(verifica, verificaCommit: true);
+            SqlConnection connessione = _database.Configurazione.Accesso.ApreConnessione(verificaCommit: true);
+            SqlTransaction verifica = null;
+            try
+            {
+                verifica = connessione.BeginTransaction(IsolationLevel.Serializable);
+                AcquisisceBlocco(verifica, verificaCommit: true);
+                return LeggeRegistro(connessione, verifica, esecuzione, attese);
+            }
+            finally
+            {
+                // Il guasto al commit è già noto. La chiusura della sola lettura non deve
+                // nascondere la causa né invalidare un riscontro completo su entrambe le tabelle.
+                _esecuzione.Rilascia(verifica, "RilascioVerifica", erroreInCorso: true);
+                _esecuzione.Rilascia(connessione, "RilascioConnessioneVerifica", erroreInCorso: true);
+            }
+        }
 
+        private (string Messaggio, int? Caricate, Recupero Azione) LeggeRegistro(SqlConnection connessione,
+            SqlTransaction verifica, Guid esecuzione, int attese)
+        {
             // Un altro processo potrebbe avere pubblicato lo stesso lotto o uno successivo.
             // La tabella UTENTI va confrontata solo con lo snapshot più recente.
             string sql = $@"SELECT u.presenti, ultimo.aggiornamento, ultimo.cardinalita,
@@ -56,7 +73,7 @@ namespace ETL.TariUtentiSepi.Classi
                             LEFT JOIN {Registro} lotto ON lotto.aggiornamento = @lotto";
             using SqlCommand comando = new(sql, connessione, verifica) { CommandTimeout = 15 };
             comando.Parameters.Add("@lotto", SqlDbType.Char, 8).Value = _aggiornamento;
-            (string Messaggio, int? Caricate) esito;
+            (string Messaggio, int? Caricate, Recupero Azione) esito;
             var tempo = Stopwatch.StartNew();
             try
             {
@@ -75,12 +92,10 @@ namespace ETL.TariUtentiSepi.Classi
             {
                 throw ErroreProcedura.PerTimeout("verifica_commit_lettura", comando.CommandTimeout, tempo, causa);
             }
-            // Rilascia il blocco della sola verifica, senza inviare un altro COMMIT.
-            verifica.Rollback();
             return esito;
         }
 
-        internal static (string Messaggio, int? Caricate) ValutaPubblicazione((string Lotto, Guid Id, int Attese) tentativo,
+        internal static (string Messaggio, int? Caricate, Recupero Azione) ValutaPubblicazione((string Lotto, Guid Id, int Attese) tentativo,
             long presenti, (string Lotto, int? Righe) ultimo, (bool Presente, Guid? Id, int? Righe) registro)
         {
             const string incerto = "esito incerto, verificare manualmente prima di riprovare";
@@ -88,25 +103,25 @@ namespace ETL.TariUtentiSepi.Classi
                 ? presenti == 0
                 : presenti > 0 && ultimo.Righe == presenti;
             if (!snapshotCoerente)
-                return ($"{incerto} - UTENTI e registro incoerenti", null);
+                return ($"{incerto} - UTENTI e registro incoerenti", null, Recupero.Verificare);
 
             int confronto = string.CompareOrdinal(ultimo.Lotto, tentativo.Lotto);
             if ((confronto < 0 && registro.Presente) ||
                 (confronto == 0 && (!registro.Presente || registro.Righe != ultimo.Righe)))
-                return ($"{incerto} - registro incoerente", null);
+                return ($"{incerto} - registro incoerente", null, Recupero.Verificare);
 
             bool superato = confronto > 0;
             if (!registro.Presente)
                 return superato
-                    ? ("lotto assente e superato da un lotto successivo, non ripetere", 0)
-                    : ("lotto assente dopo la riconnessione, ripetizione consentita", 0);
+                    ? ("lotto assente e superato da un lotto successivo, non ripetere", 0, Recupero.NonRipetere)
+                    : ("lotto assente dopo la riconnessione, ripetizione consentita", 0, Recupero.Riprovare);
 
             if (registro.Id != tentativo.Id || registro.Righe != tentativo.Attese)
-                return ($"{incerto} - identificativo o cardinalità del lotto non corrispondenti", null);
+                return ($"{incerto} - identificativo o cardinalità del lotto non corrispondenti", null, Recupero.Verificare);
 
             return superato
-                ? ("commit confermato dopo la riconnessione, snapshot già superato, non ripetere", tentativo.Attese)
-                : ($"commit confermato dopo la riconnessione, righe riconciliate={tentativo.Attese}, non ripetere", tentativo.Attese);
+                ? ("commit confermato dopo la riconnessione, snapshot già superato, non ripetere", tentativo.Attese, Recupero.NonRipetere)
+                : ($"commit confermato dopo la riconnessione, righe riconciliate={tentativo.Attese}, non ripetere", tentativo.Attese, Recupero.NonRipetere);
         }
     }
 }

@@ -1,6 +1,6 @@
 # P0.04-bis – Collaudo di integrazione automatizzato su SQL Server 2022
 
-**Fase 1 · Prerequisito P0.04 · Estensioni P0.05, P0.05-bis, P0.06, P0.07, P0.08, P0.09, P0.09-bis, P1.01 e P1.01-bis**
+**Fase 1 · Prerequisito P0.04 · Estensioni P0.05, P0.05-bis, P0.06, P0.07, P0.08, P0.09, P0.09-bis, P1.01, P1.01-bis e P1.02**
 
 Il collaudo esegue il binario Release di `ETL.TariUtentiSepi` con il parser e le transazioni reali. Confronta il codice restituito a Windows, la diagnostica e i dati persistiti. Ogni prova negativa verifica la causa prevista e lo stato delle tabelle, inclusi i casi in cui il server ha già confermato la transazione.
 
@@ -18,7 +18,7 @@ Il [workflow](../../.github/workflows/integration-sql2022.yml) è separato dalla
 
 ## Criteri di accettazione
 
-I 12 scenari iniziali, i 10 di P0.05, i 9 di P0.05-bis, gli 8 di P0.06, i 2 di P0.07, i 15 di P0.08, i 17 di P0.09, i 13 di P0.09-bis, i 15 di P1.01 e i 4 di P1.01-bis si eseguono sia con `-a` sia con `-a -p`. Sono richiesti **210 esiti conformi**. Ogni processo esterno ha 60 secondi per terminare. Il collaudo controlla l'indicatore di lancio, il messaggio atteso nel log e un unico esito finale coerente per processo in console e nel log.
+I 12 scenari iniziali, i 10 di P0.05, i 9 di P0.05-bis, gli 8 di P0.06, i 2 di P0.07, i 15 di P0.08, i 17 di P0.09, i 13 di P0.09-bis, i 15 di P1.01, i 4 di P1.01-bis e i 5 di P1.02 si eseguono sia con `-a` sia con `-a -p`. Sono richiesti **220 esiti conformi**. Ogni processo esterno ha 60 secondi per terminare. Il collaudo controlla l'indicatore di lancio, il messaggio atteso nel log e un unico esito finale coerente per processo in console e nel log.
 
 | Prova | Codice ETL | Riscontro SQL |
 |---|---:|---|
@@ -196,6 +196,18 @@ I [limiti iniziali](../../README.md#124-timeout-sql-p101) di 60 e 120 s sono ris
 ## P1.01-bis – Formato delle date di occupazione
 
 Per ciascuna modalità, [quattro prove](TipiUtenze.cs) usano lo stesso identificativo di lotto. Le prime tre introducono sulla seconda riga, a turno, una data iniziale con barre, una data finale con barre e una fine impossibile (`31-04-2024`). Si verificano codice `1`, diagnostica del campo, contatori, snapshot e registro invariati. La quarta prova ripresenta il CSV corretto con date `gg-MM-aaaa` e verifica i dati pubblicati. Il collaudo della migrazione P0.09-bis conserva le date storiche con barre.
+
+## P1.02 – Errori concatenati e recupero
+
+I [cinque scenari](Recupero.cs) usano un database effimero distinto per ogni modalità. Le interruzioni riguardano solo la sessione del login ETL di prova, dopo averne osservato l’attesa nel database temporaneo.
+
+| Scenario | Esito atteso |
+|---|---|
+| Pubblicazione iniziale | Codice `0`, tre righe e un lotto di riferimento. |
+| Interruzione durante l’inserimento nel registro | Codice `1`, errore di registro seguito da rollback non confermato, `caricate=incerto` e `recupero=Verificare`. La sessione indipendente controlla entrambe le tabelle e il rilascio del blocco. |
+| Log indisponibile alla prima scrittura dopo il commit | Codice `1`. Lo standard error conserva GUID, lotto, tre righe pubblicate e `recupero=NonRipetere`. Il GUID corrisponde al registro. |
+| Ripresentazione dello stesso lotto dopo il ripristino del log | Codice `0`, nessuna nuova registrazione o modifica allo snapshot. |
+| Risposta al commit persa e disconnessione della nuova sessione in attesa del blocco | Un solo tentativo di commit. Codice `1`, `caricate=incerto` e `recupero=Verificare`. La sessione indipendente verifica la pubblicazione e il GUID. |
 
 ## Isolamento
 

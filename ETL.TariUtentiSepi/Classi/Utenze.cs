@@ -244,7 +244,7 @@ namespace ETL.TariUtentiSepi.Classi
             }
             catch (Exception causa)
             {
-                throw new ErroreProcedura("aggiornamento registro fallito", causa);
+                throw new ErroreProcedura($"aggiornamento registro fallito ({ErroreProcedura.Descrive(causa)})", causa);
             }
         }
 
@@ -630,6 +630,7 @@ namespace ETL.TariUtentiSepi.Classi
             if (_aggiornamento.Equals(lotto))
                 return true;
 
+            _esecuzione.RecuperoLotto = Recupero.NonRipetere;
             throw new ErroreProcedura($"lotto {_aggiornamento} superato da un aggiornamento più recente");
         }
         #endregion
@@ -697,19 +698,21 @@ namespace ETL.TariUtentiSepi.Classi
             VerificaDatiValidati();
             Guid esecuzione = _esecuzione.Id;
             int cardinalita = 0;
-            bool commitAvviato = false;
-
+            bool commitAvviato = false, completata = false;
+            Exception erroreCommit;
+            SqlTransaction transazione = _database.Connessione.BeginTransaction();
+            _transazione = transazione;
             try
             {
-                using SqlTransaction transazione = _database.Connessione.BeginTransaction();
-                _transazione = transazione;
                 try
                 {
                     _esecuzione.Fase = Fase.Concorrenza;
                     AcquisisceBlocco(transazione);
                     if (LottoGiaPubblicato())
                     {
+                        _esecuzione.RecuperoLotto = Recupero.NonRipetere;
                         transazione.Commit();
+                        completata = true;
                         return (EsitoImportazione.GiaAcquisito, 0);
                     }
 
@@ -733,13 +736,20 @@ namespace ETL.TariUtentiSepi.Classi
                     try
                     {
                         transazione.Rollback();
+                        // SqlClient può tornare da Rollback senza inviare il comando se la
+                        // sessione è già terminata. In tal caso manca il riscontro del server.
+                        if (_database.Connessione.State != ConnectionState.Open ||
+                            ErroreProcedura.SessioneInterrotta(erroreCaricamento))
+                            throw new ErroreProcedura("sessione SQL interrotta, rollback non confermato");
                     }
                     catch (Exception erroreRollback)
                     {
+                        string origine = _esecuzione.Categoria(erroreCaricamento);
                         _esecuzione.Fase = Fase.Rollback;
                         _esecuzione.Caricate = null;
+                        _esecuzione.Annota("Rollback", erroreRollback);
                         throw new ErroreProcedura(
-                            $"{ErroreProcedura.Descrive(erroreCaricamento)}. Rollback non riuscito, verificare il lotto {_aggiornamento}",
+                            $"origine={origine} ({ErroreProcedura.Descrive(erroreCaricamento)}). Rollback non riuscito",
                             new AggregateException(erroreCaricamento, erroreRollback));
                     }
                     throw;
@@ -750,17 +760,23 @@ namespace ETL.TariUtentiSepi.Classi
                 _esecuzione.Caricate = null;
                 commitAvviato = true;
                 _conferma(transazione);
+                // Una chiusura fallita dopo la risposta non rende incerto il commit.
+                _esecuzione.Caricate = cardinalita;
+                completata = true;
                 return (EsitoImportazione.Importato, cardinalita);
             }
             catch (Exception errore) when (commitAvviato)
             {
-                // Il using ha già rilasciato la transazione originale.
-                throw DiagnosticaCommit(esecuzione, cardinalita, errore);
+                erroreCommit = errore;
             }
             finally
             {
                 _transazione = null;
+                _esecuzione.Rilascia(transazione, "RilascioTransazione", erroreInCorso: !completata);
             }
+
+            // Solo l'assenza di una risposta al COMMIT richiede la rilettura.
+            throw DiagnosticaCommit(esecuzione, cardinalita, erroreCommit);
         }
         #endregion
 

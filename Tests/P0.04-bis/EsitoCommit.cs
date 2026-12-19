@@ -162,12 +162,14 @@ namespace ETL.TariUtentiSepi.Tests
             VerificaRiservatezza(console.ToString());
             if (codice != 1 || tentativi != 1)
                 throw new InvalidDataException("Codice, tentativi di commit o riservatezza non conformi.");
+            string recupero = caricate switch { "incerto" => "Verificare", "0" => "Riprovare", _ => "NonRipetere" };
             foreach (string testo in new[] { log, console.ToString() })
             {
                 VerificaEsito(testo, 1);
                 if (testo.Contains(dettaglioRiservato))
                     throw new InvalidDataException("Dettaglio riservato nella diagnostica.");
-                if (!testo.Contains($"categoria=Commit lette=3 validate=3 caricate={caricate} scartate=0") ||
+                if (!testo.Contains("recupero=" + recupero) ||
+                    !testo.Contains($"categoria=Commit lette=3 validate=3 caricate={caricate} scartate=0") ||
                     !testo.Contains("errore al commit del lotto " + lotto) || !testo.Contains(messaggio) ||
                     testo.Contains("FINE AGGIORNAMENTO") || testo.Contains("Rollback non riuscito"))
                     throw new InvalidDataException("Diagnostica commit inattesa. Ultimo evento: " + UltimoEvento(log));

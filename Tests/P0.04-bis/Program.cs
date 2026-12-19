@@ -44,6 +44,7 @@ namespace ETL.TariUtentiSepi.Tests
                     DatabaseDiProva.Collauda(db => new Program(db, argomenti).EsegueProve(p => p.VerificaP009()));
                     DatabaseDiProva.Collauda(db => new Program(db, argomenti).EsegueProve(p => p.VerificaP009Bis()));
                     DatabaseDiProva.Collauda(db => new Program(db, argomenti).EsegueProve(p => p.VerificaP101()));
+                    DatabaseDiProva.Collauda(db => new Program(db, argomenti).EsegueProve(p => p.VerificaP102()));
                     DatabaseDiProva.Collauda(db => new Program(db, argomenti).EsegueProve(p => p.MisuraCaricamento()));
                 }
 
@@ -236,6 +237,8 @@ file_password=test.dpapi");
             string console = uscita.Result + errori.Result;
             VerificaRiservatezza(console);
             VerificaEsito(console, processo.ExitCode);
+            if (processo.ExitCode == 1)
+                VerificaEsito(errori.Result, 1);
             return (processo.ExitCode, console);
         }
 
@@ -244,6 +247,8 @@ file_password=test.dpapi");
             string esito = codice == 0 ? "CONCLUSIONE PROCEDURA" : "FALLIMENTO PROCEDURA";
             if (!testo.Contains(esito) || Regex.Matches(testo, "CONCLUSIONE PROCEDURA|FALLIMENTO PROCEDURA").Count != 1)
                 throw new InvalidDataException("Esito finale mancante o contraddittorio.");
+            if (Regex.Matches(testo, "recupero=").Count != (codice == 1 ? 1 : 0))
+                throw new InvalidDataException("Indicazione di recupero mancante, duplicata o inattesa.");
         }
 
         private static string UltimoEvento(string log)

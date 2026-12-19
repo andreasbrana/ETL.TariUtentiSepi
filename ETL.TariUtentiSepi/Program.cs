@@ -31,7 +31,7 @@ namespace it.pisa.comune.ambiente.sepi.ImportazioneUtenzeTari
             if (argomenti != "-a" && argomenti != "-a -p")
             {
                 log.SegnalaFallimento(argomenti.Length == 0 ? "Parametri non inseriti." : "Parametri non corretti.",
-                    nameof(Fase.Argomenti));
+                    nameof(Fase.Argomenti), Recupero.Correggere);
                 Console.Error.WriteLine(Log.USO);
                 return FALLIMENTO;
             }
@@ -51,7 +51,8 @@ namespace it.pisa.comune.ambiente.sepi.ImportazioneUtenzeTari
                 int cardinalita;
                 log.Registra("verifica database");
                 esecuzione.Fase = Fase.Connessione;
-                using (IDatabase database = creaDatabase())
+                IDatabase database = creaDatabase();
+                try
                 {
                     database.Configurazione = configurazione;
                     if (!database.Connette(out errore))
@@ -61,7 +62,11 @@ namespace it.pisa.comune.ambiente.sepi.ImportazioneUtenzeTari
                     Aggiornamenti aggiornamenti = new(database, log, creaUtenze);
                     (esito, lotto, cardinalita) = aggiornamenti.Importa();
                     esecuzione.Caricate = cardinalita;
-                    esecuzione.Fase = Fase.Rilascio;
+                    esecuzione.RecuperoLotto = Recupero.NonRipetere;
+                }
+                finally
+                {
+                    esecuzione.Rilascia(database, "RilascioDatabase", erroreInCorso: !esito.HasValue);
                 }
 
                 // Segnalare il completamento solo dopo il rilascio del database.
@@ -80,10 +85,12 @@ namespace it.pisa.comune.ambiente.sepi.ImportazioneUtenzeTari
             catch (Exception eccezione)
             {
                 string dettaglio = ErroreProcedura.Descrive(eccezione);
-                if (esito == EsitoImportazione.Importato)
-                    dettaglio = $"commit già confermato per il lotto {lotto} - {dettaglio}";
+                if (esecuzione.Caricate > 0 && esecuzione.Fase != Fase.Commit)
+                    dettaglio = $"commit già confermato per il lotto {esecuzione.Lotto} - {dettaglio}";
+                else if (esito == EsitoImportazione.GiaAcquisito)
+                    dettaglio = $"lotto già acquisito, nessuna modifica - {dettaglio}";
 
-                log.SegnalaFallimento(dettaglio, esecuzione.Categoria(eccezione));
+                log.SegnalaFallimento(dettaglio, esecuzione.Categoria(eccezione), esecuzione.DecideRecupero(eccezione));
                 return FALLIMENTO;
             }
         }

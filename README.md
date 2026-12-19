@@ -293,6 +293,19 @@ La preparazione di `UTENTI` con `PreparaCaricamento` e la scrittura con `SqlBulk
 
 Se un limite scade prima del commit, l'ETL tenta il rollback della transazione aperta, rilascia la sessione e restituisce `1`. Con rollback riuscito, `caricate=0` e lo snapshot precedente rimane disponibile. Risolvere il blocco prima di rilanciare il lotto. Con `categoria=Rollback` e `caricate=incerto` verificare manualmente entrambe le tabelle. Se il commit è già stato inviato, seguire P0.05-bis anche quando scade il tempo di verifica. L'ETL non ripete il commit.
 
+#### P1.02 – Recupero dopo un errore
+
+Lo scheduler continua a ricevere `0` o `1`. **Il codice `1` da solo non autorizza un rilancio.** Conservare anche lo standard error dello scheduler. Cercare l’unico evento `FALLIMENTO PROCEDURA` per `esecuzione=` nel log o su standard error. Leggere il lotto, i conteggi e l’indicazione `recupero=` prima di intervenire.
+
+| Indicazione | Quando compare | Azione dell’operatore |
+|---|---|---|
+| `Correggere` | Configurazione, consegna, validazione, permessi o altro errore senza pubblicazione | Correggere la causa. Prima di rilanciare, verificare quale CSV verrà selezionato. |
+| `Riprovare` | Timeout di connessione, blocco, preparazione o copia senza pubblicazione, oppure verifica del commit con lotto assente e ripetibile | Attendere il ripristino del servizio o la rimozione del blocco. Riprovare se il lotto è ancora quello da acquisire. |
+| `Verificare` | Rollback non confermato, verifica del commit interrotta o riscontri incoerenti. Il conteggio è `caricate=incerto` | Sospendere i rilanci. Confrontare lotto, GUID e cardinalità nel [registro](#15-tracking-updates) e controllare `UTENTI` rispetto all’ultimo snapshot. Se permane il dubbio, coinvolgere il DBA. |
+| `NonRipetere` | Commit confermato, lotto già acquisito o superato | Evitare un nuovo caricamento. Risolvere l’eventuale errore di log o rilascio. Un commit confermato conserva il numero di righe pubblicate. |
+
+L’ETL non esegue rilanci automatici. Se fallisce anche il rilascio, l’evento conserva la causa iniziale e aggiunge `secondario=RilascioDatabase` o l’altra operazione interessata. Con `categoria=Rollback`, `origine=` identifica il primo errore. Se la sessione SQL si interrompe durante la scrittura, il rollback resta da verificare anche quando il client termina la chiamata senza eccezioni. Con `categoria=Commit`, `secondario=VerificaCommit` segnala che il controllo non è riuscito. Se fallisce la scrittura della diagnosi, lo standard error riporta anche `secondario=Log`. Se il log è la prima causa, compare `categoria=Log`.
+
 ### 6.4 Diagramma di flusso obiettivo
 
 ```mermaid
@@ -510,7 +523,7 @@ La compilazione automatica non esegue il processo ETL e non accede al database. 
 
 Il workflow dedicato [Integration Tests – SQL Server 2022](.github/workflows/integration-sql2022.yml) si avvia manualmente da **Actions → Integration Tests – SQL Server 2022 → Run workflow**. Compila l'ETL in Release, installa SQL Server 2022 Express su Windows e applica il DDL del repository a un database temporaneo con compatibilità 160.
 
-Il [piano di collaudo](Tests/P0.04-bis/) comprende 12 scenari di base, 10 scenari P0.05, 9 scenari P0.05-bis, 8 scenari P0.06, 2 scenari P0.07, 15 scenari P0.08, 17 scenari P0.09, 13 scenari P0.09-bis, 15 scenari P1.01 e 4 scenari P1.01-bis. Il workflow li esegue con `-a` e `-a -p`, per un totale di 210 prove. Usa dati sintetici per verificare codici di uscita, log, transazioni, esecuzioni concorrenti e riconciliazione.
+Il [piano di collaudo](Tests/P0.04-bis/) comprende 12 scenari di base, 10 scenari P0.05, 9 scenari P0.05-bis, 8 scenari P0.06, 2 scenari P0.07, 15 scenari P0.08, 17 scenari P0.09, 13 scenari P0.09-bis, 15 scenari P1.01, 4 scenari P1.01-bis e 5 scenari P1.02. Il workflow li esegue con `-a` e `-a -p`, per un totale di 220 prove. Usa dati sintetici per verificare codici di uscita, log, transazioni, esecuzioni concorrenti e riconciliazione.
 
 ### 11.4 Distribuzione
 
@@ -710,7 +723,7 @@ A successful run ends with `CONCLUSIONE PROCEDURA`. On failure, check standard e
 
 ### 14.2 Transactional integrity
 
-The ETL process must publish the data and register the batch in a single atomic transaction. If an error occurs, the process must roll back incomplete operations, preserve the last valid dataset, and allow a retry. Batch checks must prevent the same batch from being imported more than once, even when multiple runs overlap.
+The ETL publishes the snapshot and registers the batch in a single transaction. Before commit it attempts to roll back incomplete changes. If rollback or publication cannot be confirmed, suspend retries and follow the [recovery instructions](#p102--recupero-dopo-un-errore). Batch checks prevent duplicate imports even when runs overlap.
 
 ## 15. Tracking updates
 
@@ -794,7 +807,7 @@ Use synthetic or properly anonymized data for development, testing, and demonstr
 
 **Fase 1 chiusa** con [`v1.1.0-alpha.6`](https://github.com/andreasbrana/ETL.TariUtentiSepi/releases/tag/v1.1.0-alpha.6). Le [conferme successive al verbale](ROADMAP.md#punto-di-partenza) completano le verifiche operative di P0.
 
-La [Fase 2](ROADMAP.md) è in corso. La [PR #16](https://github.com/andreasbrana/ETL.TariUtentiSepi/pull/16) ha integrato i timeout di P1.01. [P1.01-bis](ROADMAP.md#p101-bis--formato-delle-date-di-occupazione) allinea le date di occupazione al formato dei CSV SEPi.
+La [Fase 2](ROADMAP.md) è in corso. La [PR #16](https://github.com/andreasbrana/ETL.TariUtentiSepi/pull/16) ha integrato i timeout di P1.01. La [PR #17](https://github.com/andreasbrana/ETL.TariUtentiSepi/pull/17) ha allineato le date di occupazione ai CSV SEPi. [P1.02](ROADMAP.md#p102--gestione-delle-eccezioni-e-indicazioni-per-il-recupero) introduce le indicazioni di recupero.
 
 | Componente | Stato |
 |---|---|
@@ -810,9 +823,9 @@ La [Fase 2](ROADMAP.md) è in corso. La [PR #16](https://github.com/andreasbrana
 | Caricamento e gestione delle transazioni | Blocco esclusivo, verifica del lotto e rollback (P0.05, §6.3) |
 | Registrazione degli aggiornamenti | Riconciliazione di CSV, tabella e registro prima del commit (P0.05) |
 | Errore durante il commit | Verifica del tentativo su una nuova sessione SQL, senza nuovo caricamento (P0.05-bis) |
-| Logging applicativo e codici di uscita | Esito e codici di uscita (§13.3), identificativo comune al registro SQL, durata, conteggi e categoria degli errori (P0.07, §15.4) |
+| Logging applicativo e codici di uscita | Esito e codici di uscita (§13.3), identificativo comune al registro SQL, durata, conteggi, categoria e [indicazioni di recupero](#p102--recupero-dopo-un-errore) (P0.07 e P1.02) |
 | Test automatici | [Parser e cardinalità](Tests/P0.03/) e [propagazione degli esiti](Tests/P0.04/) |
-| Collaudo di integrazione | [210 prove di integrazione](Tests/P0.04-bis/) su SQL Server 2022 Express, compatibilità 160 |
+| Collaudo di integrazione | [220 prove di integrazione](Tests/P0.04-bis/) su SQL Server 2022 Express, compatibilità 160 |
 | Collaudo funzionale nell’ambiente operativo | Concluso con successo per la Fase 1 |
 
 ## 18. Technical documentation

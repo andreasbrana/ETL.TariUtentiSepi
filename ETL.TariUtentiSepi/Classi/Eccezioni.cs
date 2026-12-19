@@ -9,17 +9,30 @@ namespace ETL.TariUtentiSepi.Classi
     {
         public ErroreProcedura(string messaggio, Exception causa = null) : base(messaggio, causa) { }
 
+        private bool Timeout { get; set; }
+
         // SqlClient può incapsulare il timeout. Non dipendere dalla lingua del server.
         public static bool TimeoutScaduto(Exception errore)
         {
             for (Exception causa = errore; causa != null; causa = causa.InnerException)
-                if (causa is TimeoutException or SqlException { Number: -2 })
+                if (causa is ErroreProcedura { Timeout: true } or TimeoutException or SqlException { Number: -2 })
                     return true;
             return false;
         }
 
+        // La sessione può essere già terminata quando SqlClient riceve l'errore.
+        public static bool SessioneInterrotta(Exception errore)
+        {
+            for (Exception causa = errore; causa != null; causa = causa.InnerException)
+                if (causa is SqlException sql)
+                    foreach (SqlError dettaglio in sql.Errors)
+                        if (dettaglio.Class >= 20 || dettaglio.Number == 596)
+                            return true;
+            return false;
+        }
+
         public static ErroreProcedura PerTimeout(string operazione, int limite, Stopwatch tempo, Exception causa = null) =>
-            new($"timeout operazione={operazione} limite_s={limite} attesa_ms={tempo.ElapsedMilliseconds}", causa);
+            new($"timeout operazione={operazione} limite_s={limite} attesa_ms={tempo.ElapsedMilliseconds}", causa) { Timeout = true };
 
         // I messaggi dei provider possono contenere dati del CSV, percorsi o informazioni di accesso.
         public static string Descrive(Exception errore) => errore switch

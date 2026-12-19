@@ -136,10 +136,22 @@ namespace ETL.TariUtentiSepi.Classi
             }
             catch (Exception causa)
             {
-                connessione.Dispose();
-                if (ErroreProcedura.TimeoutScaduto(causa))
-                    throw ErroreProcedura.PerTimeout(verificaCommit ? "verifica_commit_connessione" : "connessione",
-                        timeout, tempo, causa);
+                var scadenza = ErroreProcedura.TimeoutScaduto(causa)
+                    ? ErroreProcedura.PerTimeout(verificaCommit ? "verifica_commit_connessione" : "connessione",
+                        timeout, tempo, causa)
+                    : null;
+                try
+                {
+                    connessione.Dispose();
+                }
+                catch (Exception rilascio)
+                {
+                    Exception iniziale = scadenza ?? causa;
+                    throw new ErroreProcedura($"{ErroreProcedura.Descrive(iniziale)} - " +
+                        $"secondario=RilascioConnessione ({ErroreProcedura.Descrive(rilascio)})", iniziale);
+                }
+                if (scadenza != null)
+                    throw scadenza;
                 throw;
             }
         }

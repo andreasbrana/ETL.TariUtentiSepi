@@ -84,45 +84,19 @@ namespace ETL.TariUtentiSepi.Classi
                 // Restituisce un esito positivo
                 return true;
             }
-            // Se si verifica un'eccezione SQL
-            catch (SqlException eccezione)
+            catch (Exception causa)
             {
-                // Assegna il messaggio di errore della connessione al database
-                errore = eccezione.Number switch
+                // Il chiamante rilascia il database anche in errore. Conservare qui la causa
+                // per la classificazione dei timeout e dei permessi, senza esporre i dati di accesso.
+                string dettaglio = causa switch
                 {
-                    53 => "server non trovato",
-                    4060 => "database non valido",
-                    18456 => "credenziali non valide",
-                    10054 => "errore di rete",
-                    _ => $"errore SQL {eccezione.Number}"
+                    SqlException { Number: 53 } => "server non trovato",
+                    SqlException { Number: 4060 } => "database non valido",
+                    SqlException { Number: 18456 } => "credenziali non valide",
+                    SqlException { Number: 10054 } => "errore di rete",
+                    _ => ErroreProcedura.Descrive(causa)
                 };
-
-                // Rilascia le risorse della connessione al database
-                _connessione?.Dispose();
-
-                // Libera le risorse della connessione al database
-                _connessione = null;
-
-                // Assegna il messaggio di errore completo
-                errore = $"database non disponibile ({errore})";
-
-                // Restituisce un esito negativo
-                return false;
-            }
-            // Se si verifica un altro tipo di eccezione
-            catch (Exception eccezione)
-            {
-                // Rilascia le risorse della connessione al database
-                _connessione?.Dispose();
-
-                // Libera le risorse della connessione al database
-                _connessione = null;
-
-                // Assegna il messaggio di errore completo
-                errore = $"database non disponibile ({ErroreProcedura.Descrive(eccezione)})";
-
-                // Restituisce un esito negativo
-                return false;
+                throw new ErroreProcedura($"database non disponibile ({dettaglio})", causa);
             }
         } // Connette
 
