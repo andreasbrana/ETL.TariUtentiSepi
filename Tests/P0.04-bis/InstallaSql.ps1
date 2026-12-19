@@ -73,6 +73,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Autorizzazione della chiave TLS non riuscita.'
 $pubblico = Join-Path $env:RUNNER_TEMP 'SEPITEST.cer'
 Export-Certificate -Cert $certificato -FilePath $pubblico | Out-Null
 Import-Certificate -FilePath $pubblico -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
+Add-Content -LiteralPath $env:GITHUB_ENV -Value "SEPITEST_TLS=$($certificato.Thumbprint)"
 Set-ItemProperty -Path $rete -Name Certificate -Value $certificato.Thumbprint.ToLowerInvariant()
 Write-Host "Certificato TLS per $fqdn, account del servizio $($servizio.StartName)"
 Stop-Service -Name 'MSSQL$SEPITEST' -Force

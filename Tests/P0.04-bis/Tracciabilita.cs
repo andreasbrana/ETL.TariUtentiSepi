@@ -13,7 +13,9 @@ namespace ETL.TariUtentiSepi.Tests
         private void VerificaRiservatezza(string testo)
         {
             if (testo.Contains(_db.Password) || testo.Contains(_db.Utente) || testo.Contains(_cartella) ||
-                testo.Contains("test.dpapi") || testo.Contains(Riservato) || testo.Contains("0012,00"))
+                (_nuovaPassword != null && testo.Contains(_nuovaPassword)) ||
+                (_profilo != null && _profilo.ContieneCredenziali(testo)) ||
+                testo.IndexOf(".dpapi", StringComparison.OrdinalIgnoreCase) >= 0 || testo.Contains(Riservato) || testo.Contains("0012,00"))
                 throw new InvalidDataException("Dati del CSV o della configurazione nella diagnostica.");
         }
 

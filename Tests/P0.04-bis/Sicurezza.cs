@@ -8,6 +8,25 @@ namespace ETL.TariUtentiSepi.Tests
 {
     internal sealed partial class Program
     {
+        private const string PrivilegiApplicativi = @"
+                SELECT CASE WHEN ORIGINAL_LOGIN() = @utente
+                    AND IS_SRVROLEMEMBER('sysadmin') = 0 AND IS_ROLEMEMBER('db_owner') = 0
+                    AND IS_ROLEMEMBER('db_ddladmin') = 0 AND IS_ROLEMEMBER('db_datawriter') = 0
+                    AND IS_ROLEMEMBER('db_datareader') = 0 AND IS_ROLEMEMBER('etl_tari_caricamento') = 1
+                    AND HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'CREATE TABLE') = 0
+                    AND HAS_PERMS_BY_NAME('tari_utenti_sepi.UTENTI', 'OBJECT', 'SELECT') = 1
+                    AND HAS_PERMS_BY_NAME('tari_utenti_sepi.UTENTI', 'OBJECT', 'INSERT') = 1
+                    AND HAS_PERMS_BY_NAME('tari_utenti_sepi.UTENTI_AGGIORNAMENTI', 'OBJECT', 'SELECT') = 1
+                    AND HAS_PERMS_BY_NAME('tari_utenti_sepi.UTENTI_AGGIORNAMENTI', 'OBJECT', 'INSERT') = 1
+                    AND HAS_PERMS_BY_NAME('tari_utenti_sepi.UTENTI', 'OBJECT', 'ALTER') = 0
+                    AND HAS_PERMS_BY_NAME('tari_utenti_sepi.UTENTI', 'OBJECT', 'DELETE') = 0
+                    AND HAS_PERMS_BY_NAME('tari_utenti_sepi.UTENTI', 'OBJECT', 'UPDATE') = 0
+                    AND HAS_PERMS_BY_NAME('tari_utenti_sepi.UTENTI_AGGIORNAMENTI', 'OBJECT', 'DELETE') = 0
+                    AND HAS_PERMS_BY_NAME('tari_utenti_sepi.UTENTI_AGGIORNAMENTI', 'OBJECT', 'UPDATE') = 0
+                    AND HAS_PERMS_BY_NAME('tari_utenti_sepi.PreparaCaricamento', 'OBJECT', 'EXECUTE') = 1
+                    AND HAS_PERMS_BY_NAME('tari_utenti_sepi.PreparaCaricamento', 'OBJECT', 'ALTER') = 0
+                THEN 1 ELSE 0 END";
+
         private void VerificaP006()
         {
             string utenti = _db.Utenti();
@@ -43,20 +62,7 @@ namespace ETL.TariUtentiSepi.Tests
                 throw new InvalidDataException("Configurazione SQL o protezione del segreto non conforme.");
 
             using SqlConnection sql = configurazione.Accesso.ApreConnessione();
-            using (SqlCommand verifica = new(@"
-                SELECT CASE WHEN ORIGINAL_LOGIN() = @utente
-                    AND IS_SRVROLEMEMBER('sysadmin') = 0 AND IS_ROLEMEMBER('db_owner') = 0
-                    AND IS_ROLEMEMBER('db_ddladmin') = 0 AND IS_ROLEMEMBER('db_datawriter') = 0
-                    AND IS_ROLEMEMBER('db_datareader') = 0 AND IS_ROLEMEMBER('etl_tari_caricamento') = 1
-                    AND HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'CREATE TABLE') = 0
-                    AND HAS_PERMS_BY_NAME('tari_utenti_sepi.UTENTI', 'OBJECT', 'ALTER') = 0
-                    AND HAS_PERMS_BY_NAME('tari_utenti_sepi.UTENTI', 'OBJECT', 'DELETE') = 0
-                    AND HAS_PERMS_BY_NAME('tari_utenti_sepi.UTENTI', 'OBJECT', 'UPDATE') = 0
-                    AND HAS_PERMS_BY_NAME('tari_utenti_sepi.UTENTI_AGGIORNAMENTI', 'OBJECT', 'DELETE') = 0
-                    AND HAS_PERMS_BY_NAME('tari_utenti_sepi.UTENTI_AGGIORNAMENTI', 'OBJECT', 'UPDATE') = 0
-                    AND HAS_PERMS_BY_NAME('tari_utenti_sepi.PreparaCaricamento', 'OBJECT', 'EXECUTE') = 1
-                    AND HAS_PERMS_BY_NAME('tari_utenti_sepi.PreparaCaricamento', 'OBJECT', 'ALTER') = 0
-                THEN 1 ELSE 0 END", sql))
+            using (SqlCommand verifica = new(PrivilegiApplicativi, sql))
             {
                 verifica.Parameters.AddWithValue("@utente", _db.Utente);
                 if ((int)verifica.ExecuteScalar() != 1 || sql.ConnectionString.Contains(_db.Password))

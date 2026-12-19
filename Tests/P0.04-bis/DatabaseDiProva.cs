@@ -8,7 +8,7 @@ using System.Text.RegularExpressions;
 namespace ETL.TariUtentiSepi.Tests
 {
     // La sessione amministrativa prepara e osserva il database. Il processo ETL
-    // utilizza esclusivamente un login SQL separato, senza privilegi di server.
+    // usa login separati, SQL o Windows, senza privilegi di server.
     internal sealed class DatabaseDiProva
     {
         public static string Server => $@"lpc:{Environment.MachineName}\SEPITEST";
@@ -20,10 +20,15 @@ namespace ETL.TariUtentiSepi.Tests
         private DatabaseDiProva(SqlConnection connessione)
         {
             _connessione = connessione;
+            Password = GeneraPassword();
+        }
+
+        public static string GeneraPassword()
+        {
             byte[] casuali = new byte[24];
             using (var generatore = RandomNumberGenerator.Create())
                 generatore.GetBytes(casuali);
-            Password = "T9!;=à" + Convert.ToBase64String(casuali);
+            return "T9!;=à" + Convert.ToBase64String(casuali);
         }
 
         public static void Collauda(Action<DatabaseDiProva> prova)

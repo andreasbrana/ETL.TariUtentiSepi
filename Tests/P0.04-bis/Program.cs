@@ -38,6 +38,7 @@ namespace ETL.TariUtentiSepi.Tests
             {
                 foreach (string argomenti in new[] { "-a", "-a -p" })
                 {
+                    DatabaseDiProva.Collauda(db => new Program(db, argomenti).EsegueProve(p => p.VerificaP105()));
                     DatabaseDiProva.Collauda(db => new Program(db, argomenti).EsegueProve());
                     DatabaseDiProva.Collauda(db => new Program(db, argomenti).EsegueProve(p => p.VerificaP005Bis()));
                     DatabaseDiProva.Collauda(db => new Program(db, argomenti).EsegueProve(p => p.VerificaP008()));
@@ -61,6 +62,7 @@ namespace ETL.TariUtentiSepi.Tests
                 // Non esportare INI, password, SQL generato o dati del CSV nella diagnostica.
                 string dettaglio = errore switch
                 {
+                    System.ComponentModel.Win32Exception win => $"Errore Windows {win.NativeErrorCode}",
                     SqlException sql => $"SQL {sql.Number} alla riga {sql.LineNumber}",
                     InvalidDataException => errore.Message,
                     InvalidOperationException => errore.Message,
@@ -168,13 +170,15 @@ file_password=test.dpapi");
         }
 
         private void VerificaInvarianza(string caso, string lotto, string input, string messaggio, int atteso = 1,
-            string riepilogo = null)
+            string riepilogo = null, bool correggere = false)
         {
             string utenti = _db.Utenti();
             string registro = _db.Registro();
             string log = Avvia(caso, lotto, input, atteso, messaggio);
             if (!UltimoEvento(log).Contains(riepilogo ?? "caricate=0"))
                 throw new InvalidDataException("Riepilogo inatteso per un lotto non pubblicato.");
+            if (correggere && !UltimoEvento(log).Contains("recupero=Correggere"))
+                throw new InvalidDataException("Indicazione di recupero inattesa.");
             if (log.Contains("FINE AGGIORNAMENTO") || log.Contains("Rollback non riuscito"))
                 throw new InvalidDataException("Esito transazione inatteso.");
             if (_db.Utenti() != utenti || _db.Registro() != registro)
@@ -221,7 +225,7 @@ file_password=test.dpapi");
 
         private (int Codice, string Testo) EsegueProcesso()
         {
-            using var processo = Process.Start(new ProcessStartInfo(Eseguibile, _argomenti)
+            var avvio = new ProcessStartInfo(Eseguibile, _argomenti)
             {
                 UseShellExecute = false,
                 WorkingDirectory = _cartella,
@@ -229,7 +233,10 @@ file_password=test.dpapi");
                 StandardOutputEncoding = Encoding.UTF8,
                 StandardErrorEncoding = Encoding.UTF8,
                 RedirectStandardError = true
-            });
+            };
+            if (_profilo != null)
+                _profilo.PreparaAvvio(avvio, Log);
+            using var processo = Process.Start(avvio);
             var uscita = processo.StandardOutput.ReadToEndAsync();
             var errori = processo.StandardError.ReadToEndAsync();
             if (!processo.WaitForExit(60000))
@@ -240,7 +247,8 @@ file_password=test.dpapi");
             }
 
             string console = uscita.Result + errori.Result;
-            VerificaRiservatezza(console);
+            VerificaRiservatezza(uscita.Result);
+            VerificaRiservatezza(errori.Result);
             VerificaEsito(console, processo.ExitCode);
             if (processo.ExitCode == 1)
                 VerificaEsito(errori.Result, 1);
