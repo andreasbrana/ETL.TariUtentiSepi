@@ -68,7 +68,7 @@ namespace ETL.TariUtentiSepi.Tests
             VerificaTraccia(log, esito.Testo, 1);
             string finale = UltimoEvento(log);
             if (esito.Codice != 1 || !esito.Testo.Contains(finale) ||
-                !finale.Contains("origine=Registro") || !finale.Contains("aggiornamento registro fallito") ||
+                !finale.Contains("origine=Registro") || !finale.Contains("aggiornamento registro fallito (errore SQL ") ||
                 !finale.Contains("secondario=Rollback") || !finale.Contains("recupero=Verificare") ||
                 !finale.Contains("categoria=Rollback lette=3 validate=3 caricate=incerto scartate=0") ||
                 _db.Utenti() != utenti || _db.Registro() != registro)

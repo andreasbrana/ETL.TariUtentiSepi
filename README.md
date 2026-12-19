@@ -304,7 +304,7 @@ Lo scheduler continua a ricevere `0` o `1`. **Il codice `1` da solo non autorizz
 | `Verificare` | Rollback non confermato, verifica del commit interrotta o riscontri incoerenti. Il conteggio è `caricate=incerto` | Sospendere i rilanci. Confrontare lotto, GUID e cardinalità nel [registro](#15-tracking-updates) e controllare `UTENTI` rispetto all’ultimo snapshot. Se permane il dubbio, coinvolgere il DBA. |
 | `NonRipetere` | Commit confermato, lotto già acquisito o superato | Evitare un nuovo caricamento. Risolvere l’eventuale errore di log o rilascio. Un commit confermato conserva il numero di righe pubblicate. |
 
-L’ETL non esegue rilanci automatici. Se fallisce anche il rilascio, l’evento conserva la causa iniziale e aggiunge `secondario=RilascioDatabase` o l’altra operazione interessata. Con `categoria=Rollback`, `origine=` identifica il primo errore. Con `categoria=Commit`, `secondario=VerificaCommit` segnala che il controllo non è riuscito. Se fallisce la scrittura della diagnosi, lo standard error riporta anche `secondario=Log`. Se il log è la prima causa, compare `categoria=Log`.
+L’ETL non esegue rilanci automatici. Se fallisce anche il rilascio, l’evento conserva la causa iniziale e aggiunge `secondario=RilascioDatabase` o l’altra operazione interessata. Con `categoria=Rollback`, `origine=` identifica il primo errore. Se la sessione SQL si interrompe durante la scrittura, il rollback resta da verificare anche quando il client termina la chiamata senza eccezioni. Con `categoria=Commit`, `secondario=VerificaCommit` segnala che il controllo non è riuscito. Se fallisce la scrittura della diagnosi, lo standard error riporta anche `secondario=Log`. Se il log è la prima causa, compare `categoria=Log`.
 
 ### 6.4 Diagramma di flusso obiettivo
 

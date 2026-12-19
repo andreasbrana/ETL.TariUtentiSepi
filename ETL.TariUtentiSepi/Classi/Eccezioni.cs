@@ -20,6 +20,17 @@ namespace ETL.TariUtentiSepi.Classi
             return false;
         }
 
+        // La sessione può essere già terminata quando SqlClient riceve l'errore.
+        public static bool SessioneInterrotta(Exception errore)
+        {
+            for (Exception causa = errore; causa != null; causa = causa.InnerException)
+                if (causa is SqlException sql)
+                    foreach (SqlError dettaglio in sql.Errors)
+                        if (dettaglio.Class >= 20 || dettaglio.Number == 596)
+                            return true;
+            return false;
+        }
+
         public static ErroreProcedura PerTimeout(string operazione, int limite, Stopwatch tempo, Exception causa = null) =>
             new($"timeout operazione={operazione} limite_s={limite} attesa_ms={tempo.ElapsedMilliseconds}", causa) { Timeout = true };
 

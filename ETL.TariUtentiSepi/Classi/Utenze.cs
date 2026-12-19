@@ -736,6 +736,11 @@ namespace ETL.TariUtentiSepi.Classi
                     try
                     {
                         transazione.Rollback();
+                        // SqlClient può tornare da Rollback senza inviare il comando se la
+                        // sessione è già terminata. In tal caso manca il riscontro del server.
+                        if (_database.Connessione.State != ConnectionState.Open ||
+                            ErroreProcedura.SessioneInterrotta(erroreCaricamento))
+                            throw new ErroreProcedura("sessione SQL interrotta, rollback non confermato");
                     }
                     catch (Exception erroreRollback)
                     {
