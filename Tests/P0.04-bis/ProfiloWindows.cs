@@ -97,7 +97,9 @@ namespace ETL.TariUtentiSepi.Tests
             byte[] dati = Encoding.Unicode.GetBytes(password);
             try
             {
-                processo.StandardInput.BaseStream.Write(dati, 0, dati.Length);
+                // Il writer di .NET può emettere un BOM. Scrivere testo ASCII
+                // tramite lo stesso writer evita di mescolare codifiche sulla pipe.
+                processo.StandardInput.Write(Convert.ToBase64String(dati));
             }
             finally
             {
