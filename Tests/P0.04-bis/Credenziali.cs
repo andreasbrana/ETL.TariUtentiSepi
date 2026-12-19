@@ -72,7 +72,9 @@ namespace ETL.TariUtentiSepi.Tests
             string originale = Path.Combine(_cartella, "test.dpapi");
             byte[] precedente = File.ReadAllBytes(originale);
             _nuovaPassword = DatabaseDiProva.GeneraPassword();
+            Console.WriteLine("[TEST] P1.05 - Preparazione del nuovo file nel profilo Windows");
             profilo.ProteggePasswordSql(_cartella, _nuovaPassword);
+            Console.WriteLine("[TEST] P1.05 - Rinnovo del login SQL temporaneo");
             _db.Esegue($"ALTER LOGIN [{_db.Utente}] WITH PASSWORD = N'{_nuovaPassword}'");
             RifiutaConnessione("Credenziale SQL precedente", "20260702", "B", "credenziali non valide");
 

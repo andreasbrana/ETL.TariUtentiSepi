@@ -78,32 +78,14 @@ namespace ETL.TariUtentiSepi.Tests
             // standard input del figlio, mai fra gli argomenti o nell'ambiente.
             const string script = "Proteggi-PasswordSql.ps1";
             File.Copy(Path.Combine("Strumenti", script), Path.Combine(cartella, script));
-            // Windows PowerShell è disponibile anche per il profilo appena creato.
-            // Conservare solo lo stato della fase, senza esportare messaggi del provider.
-            const string comando = @"
-                $ErrorActionPreference = 'Stop'
-                $ProgressPreference = 'SilentlyContinue'
-                $fase = 11
-                try {
-                    Set-Location -LiteralPath ([Environment]::CurrentDirectory)
-                    $lettore = [IO.StreamReader]::new([Console]::OpenStandardInput(), [Text.Encoding]::Unicode)
-                    $segreto = [Security.SecureString]::new()
-                    $fase = 12
-                    while (($c = $lettore.Read()) -ge 0) { $segreto.AppendChar([char]$c) }
-                    $segreto.MakeReadOnly()
-                    $fase = 13
-                    & .\Proteggi-PasswordSql.ps1 -Percorso .\segreti\nuova.dpapi -Password $segreto
-                } catch [UnauthorizedAccessException] { exit 21 }
-                  catch [Security.Cryptography.CryptographicException] { exit 22 }
-                  catch [IO.IOException] { exit 23 }
-                  catch { exit $fase }
-                  finally {
-                    if ($lettore) { $lettore.Dispose() }
-                    if ($segreto) { $segreto.Dispose() }
-                }";
+            // Con un profilo diverso CreateProcessWithLogonW limita la riga di
+            // comando a 1024 caratteri. Si passa soltanto il percorso del file.
+            const string prova = "PreparaCredenziale.ps1";
+            string percorso = Path.Combine(cartella, prova);
+            File.Copy(Path.Combine("Tests", "P0.04-bis", prova), percorso);
             var avvio = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,
                 "WindowsPowerShell", "v1.0", "powershell.exe"),
-                "-NoLogo -NoProfile -NonInteractive -Command \"" + comando + "\"")
+                "-NoLogo -NoProfile -NonInteractive -File \"" + percorso + "\"")
             {
                 WorkingDirectory = cartella, UseShellExecute = false, RedirectStandardInput = true,
                 RedirectStandardOutput = true, RedirectStandardError = true
@@ -129,7 +111,19 @@ namespace ETL.TariUtentiSepi.Tests
                 throw new InvalidDataException("Timeout del provisioning DPAPI.");
             }
             if (processo.ExitCode != 0)
-                throw new InvalidDataException($"Preparazione DPAPI fallita, codice {processo.ExitCode}.");
+            {
+                string fase = processo.ExitCode switch
+                {
+                    11 => "apertura input",
+                    12 => "lettura input",
+                    13 => "script di protezione",
+                    21 => "accesso negato",
+                    22 => "protezione nel profilo",
+                    23 => "lettura o scrittura file",
+                    _ => "avvio PowerShell"
+                };
+                throw new InvalidDataException($"Preparazione DPAPI fallita durante {fase} ({processo.ExitCode}).");
+            }
             if (!string.IsNullOrWhiteSpace(uscita.Result) || !string.IsNullOrWhiteSpace(errori.Result))
                 throw new InvalidDataException("Output inatteso durante la preparazione DPAPI.");
         }
