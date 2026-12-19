@@ -1,6 +1,6 @@
 # P0.04-bis – Collaudo di integrazione automatizzato su SQL Server 2022
 
-**Fase 1 · Prerequisito P0.04 · Estensioni P0.05, P0.05-bis, P0.06, P0.07, P0.08, P0.09, P0.09-bis, P1.01, P1.01-bis, P1.02 e P1.03**
+**Fase 1 · Prerequisito P0.04 · Estensioni P0.05, P0.05-bis, P0.06, P0.07, P0.08, P0.09, P0.09-bis, P1.01, P1.01-bis, P1.02, P1.03 e P1.04**
 
 Il collaudo esegue il binario Release di `ETL.TariUtentiSepi` con il parser e le transazioni reali. Confronta il codice restituito a Windows, la diagnostica e i dati persistiti. Ogni prova negativa verifica la causa prevista e lo stato delle tabelle, inclusi i casi in cui il server ha già confermato la transazione.
 
@@ -18,7 +18,7 @@ Il [workflow](../../.github/workflows/integration-sql2022.yml) è separato dalla
 
 ## Criteri di accettazione
 
-I 12 scenari iniziali, i 10 di P0.05, i 9 di P0.05-bis, gli 8 di P0.06, i 2 di P0.07, i 15 di P0.08, i 17 di P0.09, i 13 di P0.09-bis, i 15 di P1.01, i 4 di P1.01-bis, i 5 di P1.02 e i 21 di P1.03 si eseguono sia con `-a` sia con `-a -p`. Sono richiesti **262 esiti conformi**. Ogni processo esterno ha 60 secondi per terminare. Il collaudo controlla l'indicatore di lancio, il messaggio atteso nel log e un unico esito finale coerente per processo in console e nel log.
+I 12 scenari iniziali, i 10 di P0.05, i 9 di P0.05-bis, gli 8 di P0.06, i 2 di P0.07, i 15 di P0.08, i 17 di P0.09, i 13 di P0.09-bis, i 15 di P1.01, i 4 di P1.01-bis, i 5 di P1.02, i 21 di P1.03 e i 16 di P1.04 si eseguono sia con `-a` sia con `-a -p`. Sono richiesti **294 esiti conformi**. Ogni processo esterno ha 60 secondi per terminare. Il collaudo controlla l'indicatore di lancio, il messaggio atteso nel log e un unico esito finale coerente per processo in console e nel log.
 
 | Prova | Codice ETL | Riscontro SQL |
 |---|---:|---|
@@ -217,6 +217,19 @@ Le [21 prove per modalità di lancio](TracciatoSepi.cs) verificano la [matrice d
 - Sei anomalie vengono ripetute con e senza manifest. Sono una colonna mancante, una aggiuntiva, una riga parziale, un BOM incompatibile, byte Windows-1252 non validi in UTF-8 e un carattere UTF-8 incompleto. Il manifest corrisponde ai byte inviati. Ciascun errore deve bloccare la scrittura e lasciare intatte entrambe le tabelle.
 - Quattro prove coprono la ripresa del trasferimento e l’arrivo del manifest durante l’attesa del blocco SQL, il rilancio con riscontro errato e quello con riscontro corretto. Per variare il file si attende che SQL Server mostri il processo in coda. La prova positiva confronta anche il testo letterale memorizzato in `UTENTI`.
 - Tre prove mostrano il limite di `solo_csv`. Con una soglia del 10%, il file da 95 righe su 100 viene respinto con il manifest originario. Senza riscontro lo stesso file stabile viene pubblicato con un solo avviso prima della scrittura. Il manifest sopraggiunto dopo il commit non modifica il lotto già registrato.
+
+## P1.04 – Concorrenza e ripresa dopo un’interruzione
+
+Le [prove di ripresa](Ripresa.cs) avviano due processi reali su un database temporaneo dedicato a ciascun caso. Si parte da un lotto di tre righe. Un trigger di prova ferma il primo processo alla riga 10.001, dopo un batch da 10.000 righe nella stessa transazione. La sessione amministrativa verifica in `sys.dm_exec_requests` e `sys.dm_tran_locks` che il primo processo attenda il blocco del collaudo e che il secondo attenda il blocco di pubblicazione del primo. Solo allora interrompe la sessione SQL del primo processo, subito oppure dopo la scadenza dell’attesa del secondo.
+
+| Consegna al secondo processo | Interruzione entro il limite | Interruzione dopo il timeout di 10 s |
+|---|---|---|
+| Stesso CSV e stesso manifest | Il secondo pubblica il lotto una sola volta. | Entrambe le tabelle restano invariate. Il rilancio pubblica quel lotto una sola volta. |
+| Lotto successivo con codici soggetto diversi | Il secondo pubblica tutte e sole le righe più recenti. | Entrambe le tabelle restano invariate. Il rilancio pubblica il lotto successivo. |
+
+Il primo termina con `1`, `origine=Caricamento`, `caricate=incerto` e `recupero=Verificare`. Il secondo termina con `0` se pubblica, altrimenti con `1`, `caricate=0` e `recupero=Riprovare`. La prova riacquisisce subito il blocco di pubblicazione, verifica l’assenza di sessioni ETL residue e, dopo un timeout, confronta le due tabelle prima del [rilancio controllato](../../README.md#p104--ripresa-dopo-uninterruzione-con-due-processi).
+
+Per ciascuna modalità si contano 16 prove. Nei quattro casi si verificano il caricamento iniziale, la coppia concorrente e un duplicato senza scritture. Si aggiungono due rilanci dopo timeout e due tentativi di riproporre il primo lotto ormai superato. Il controllo finale comprende tutte le 10.001 righe e le due registrazioni attese, con i GUID delle esecuzioni che hanno pubblicato.
 
 ## Isolamento
 

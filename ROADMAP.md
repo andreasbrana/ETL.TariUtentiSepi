@@ -1,6 +1,6 @@
 # Fase 2 · Consolidamento dell’affidabilità
 
-**Fase in corso.** P1.01 è stato integrato con la [PR #16](https://github.com/andreasbrana/ETL.TariUtentiSepi/pull/16). La [PR #17](https://github.com/andreasbrana/ETL.TariUtentiSepi/pull/17) ha completato P1.01-bis. P1.02 è stato integrato con la [PR #18](https://github.com/andreasbrana/ETL.TariUtentiSepi/pull/18). Segue [P1.03](#p103--validazione-del-csv-e-consegna-sepi).
+**Fase in corso.** P1.01 è stato integrato con la [PR #16](https://github.com/andreasbrana/ETL.TariUtentiSepi/pull/16). La [PR #17](https://github.com/andreasbrana/ETL.TariUtentiSepi/pull/17) ha completato P1.01-bis. P1.02 è stato integrato con la [PR #18](https://github.com/andreasbrana/ETL.TariUtentiSepi/pull/18). La [PR #19](https://github.com/andreasbrana/ETL.TariUtentiSepi/pull/19) ha completato P1.03. Segue [P1.04](#p104--concorrenza-e-ripresa-dopo-uninterruzione).
 
 L’obiettivo è proteggere l’ultimo snapshot valido in caso di rallentamenti, errori o esecuzioni concorrenti. Lo scheduler continua a ricevere `0` per il successo e `1` per il fallimento. In caso di errore il log deve consentire all’operatore di distinguere un rollback riuscito, una pubblicazione già confermata e un esito incerto.
 
@@ -102,6 +102,12 @@ Confrontare le specifiche disponibili con il [tracciato osservato](README.md#62-
 Estendere le [prove di concorrenza](Tests/P0.04-bis/ConcorrenzaERiconciliazione.cs) al caso in cui il processo che detiene il blocco fallisce durante la copia mentre un secondo processo attende.
 
 **Accettazione.** Ripetere con lotti uguali e diversi. Verificare che i blocchi siano rilasciati, che ogni lotto sia registrato al massimo una volta e che lo snapshot corrisponda per intero al lotto più recente pubblicato. Se il secondo processo esaurisce l’attesa, verificare anche il successivo rilancio controllato.
+
+### Decisioni di P1.04
+
+- Nelle [prove su SQL Server 2022](Tests/P0.04-bis/Ripresa.cs) interrompere la sessione del titolare durante il secondo batch. Verificare nelle viste di gestione SQL che il secondo processo attenda il primo.
+- Provare il subentro e la scadenza dei 10 secondi sullo stesso file e su un lotto più recente. Correlare il GUID del processo che pubblica con il registro e controllare tutte le righe dello snapshot.
+- Prima del [rilancio controllato](README.md#p104--ripresa-dopo-uninterruzione-con-due-processi) verificare il rilascio del blocco e confrontare entrambe le tabelle con lo stato iniziale. Mantenere il rilancio a carico dell’operatore.
 
 ## P1.05 – Credenziali e privilegi SQL Server
 

@@ -317,6 +317,16 @@ Lo scheduler continua a ricevere `0` o `1`. **Il codice `1` da solo non autorizz
 
 L’ETL non esegue rilanci automatici. Se fallisce anche il rilascio, l’evento conserva la causa iniziale e aggiunge `secondario=RilascioDatabase` o l’altra operazione interessata. Con `categoria=Rollback`, `origine=` identifica il primo errore. Se la sessione SQL si interrompe durante la scrittura, il rollback resta da verificare anche quando il client termina la chiamata senza eccezioni. Con `categoria=Commit`, `secondario=VerificaCommit` segnala che il controllo non è riuscito. Se fallisce la scrittura della diagnosi, lo standard error riporta anche `secondario=Log`. Se il log è la prima causa, compare `categoria=Log`.
 
+#### P1.04 – Ripresa dopo un’interruzione con due processi
+
+Se una sessione SQL cade durante la copia, il processo in attesa può ancora pubblicare il lotto. Prima di rilanciare, attendere la fine di entrambe le esecuzioni e distinguere i due eventi finali tramite `esecuzione=`.
+
+1. Con `recupero=Verificare` confrontare il GUID di ciascun processo con `id_esecuzione` nel [registro](#15-tracking-updates). Verificare che `UTENTI` corrisponda al lotto più recente pubblicato, anche per numero di righe.
+2. Se il secondo processo ha pubblicato lo stesso lotto o uno più recente, evitare il rilancio. Un duplicato termina con `0` senza scrivere. Un lotto mai acquisito e ormai superato termina con `1` e `recupero=NonRipetere`.
+3. Se il secondo processo ha esaurito i 10 secondi di attesa, il suo `recupero=Riprovare` riguarda solo quel processo. Confermare il rilascio del blocco, l’assenza di nuove registrazioni e l’integrità dello snapshot precedente. Solo dopo questi riscontri rilanciare una volta il lotto valido più recente e verificarne la pubblicazione. In caso di dubbi sospendere i rilanci e coinvolgere il DBA.
+
+Le [prove di ripresa](Tests/P0.04-bis/README.md#p104--concorrenza-e-ripresa-dopo-uninterruzione) usano esclusivamente dati sintetici.
+
 ### 6.4 Diagramma di flusso obiettivo
 
 ```mermaid
@@ -534,7 +544,7 @@ La compilazione automatica non esegue il processo ETL e non accede al database. 
 
 Il workflow dedicato [Integration Tests – SQL Server 2022](.github/workflows/integration-sql2022.yml) si avvia manualmente da **Actions → Integration Tests – SQL Server 2022 → Run workflow**. Compila l'ETL in Release, installa SQL Server 2022 Express su Windows e applica il DDL del repository a un database temporaneo con compatibilità 160.
 
-Il [piano di collaudo](Tests/P0.04-bis/) comprende 12 scenari di base, 10 scenari P0.05, 9 scenari P0.05-bis, 8 scenari P0.06, 2 scenari P0.07, 15 scenari P0.08, 17 scenari P0.09, 13 scenari P0.09-bis, 15 scenari P1.01, 4 scenari P1.01-bis, 5 scenari P1.02 e 21 scenari P1.03. Il workflow li esegue con `-a` e `-a -p`, per un totale di 262 prove. Usa dati sintetici per verificare codici di uscita, log, transazioni, esecuzioni concorrenti e riconciliazione.
+Il [piano di collaudo](Tests/P0.04-bis/) comprende 12 scenari di base, 10 scenari P0.05, 9 scenari P0.05-bis, 8 scenari P0.06, 2 scenari P0.07, 15 scenari P0.08, 17 scenari P0.09, 13 scenari P0.09-bis, 15 scenari P1.01, 4 scenari P1.01-bis, 5 scenari P1.02, 21 scenari P1.03 e 16 scenari P1.04. Il workflow li esegue con `-a` e `-a -p`, per un totale di 294 prove. Usa dati sintetici per verificare codici di uscita, log, transazioni, esecuzioni concorrenti e riconciliazione.
 
 ### 11.4 Distribuzione
 
@@ -839,7 +849,7 @@ Use synthetic or properly anonymized data for development, testing, and demonstr
 
 **Fase 1 chiusa** con [`v1.1.0-alpha.6`](https://github.com/andreasbrana/ETL.TariUtentiSepi/releases/tag/v1.1.0-alpha.6). Le [conferme successive al verbale](ROADMAP.md#punto-di-partenza) completano le verifiche operative di P0.
 
-La [Fase 2](ROADMAP.md) è in corso. La [PR #16](https://github.com/andreasbrana/ETL.TariUtentiSepi/pull/16) ha integrato i timeout di P1.01. La [PR #17](https://github.com/andreasbrana/ETL.TariUtentiSepi/pull/17) ha allineato le date di occupazione ai CSV SEPi. La [PR #18](https://github.com/andreasbrana/ETL.TariUtentiSepi/pull/18) ha introdotto le indicazioni di recupero. [P1.03](ROADMAP.md#p103--validazione-del-csv-e-consegna-sepi) verifica il tracciato e la consegna.
+La [Fase 2](ROADMAP.md) è in corso. La [PR #16](https://github.com/andreasbrana/ETL.TariUtentiSepi/pull/16) ha integrato i timeout di P1.01. La [PR #17](https://github.com/andreasbrana/ETL.TariUtentiSepi/pull/17) ha allineato le date di occupazione ai CSV SEPi. La [PR #18](https://github.com/andreasbrana/ETL.TariUtentiSepi/pull/18) ha introdotto le indicazioni di recupero. La [PR #19](https://github.com/andreasbrana/ETL.TariUtentiSepi/pull/19) ha rafforzato i controlli sul tracciato e sulla consegna in P1.03. [P1.04](ROADMAP.md#p104--concorrenza-e-ripresa-dopo-uninterruzione) verifica la ripresa dopo l’interruzione di una copia con due processi concorrenti.
 
 | Componente | Stato |
 |---|---|
@@ -857,7 +867,7 @@ La [Fase 2](ROADMAP.md) è in corso. La [PR #16](https://github.com/andreasbrana
 | Errore durante il commit | Verifica del tentativo su una nuova sessione SQL, senza nuovo caricamento (P0.05-bis) |
 | Logging applicativo e codici di uscita | Esito e codici di uscita (§13.3), identificativo comune al registro SQL, durata, conteggi, categoria e [indicazioni di recupero](#p102--recupero-dopo-un-errore) (P0.07 e P1.02) |
 | Test automatici | [Parser e cardinalità](Tests/P0.03/) e [propagazione degli esiti](Tests/P0.04/) |
-| Collaudo di integrazione | [262 prove di integrazione](Tests/P0.04-bis/) su SQL Server 2022 Express, compatibilità 160 |
+| Collaudo di integrazione | [294 prove di integrazione](Tests/P0.04-bis/) su SQL Server 2022 Express, compatibilità 160 |
 | Collaudo funzionale nell’ambiente operativo | Concluso con successo per la Fase 1 |
 
 ## 18. Technical documentation

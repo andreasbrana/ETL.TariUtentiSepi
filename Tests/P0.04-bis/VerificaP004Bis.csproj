@@ -30,6 +30,7 @@
     <Compile Include="TimeoutSql.cs" />
     <Compile Include="Recupero.cs" />
     <Compile Include="TracciatoSepi.cs" />
+    <Compile Include="Ripresa.cs" />
     <Compile Include="TipiUtenze.cs" />
     <Compile Include="MigrazioneUtenze.cs" />
     <Compile Include="ConcorrenzaERiconciliazione.cs" />

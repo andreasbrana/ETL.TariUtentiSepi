@@ -46,6 +46,10 @@ namespace ETL.TariUtentiSepi.Tests
                     DatabaseDiProva.Collauda(db => new Program(db, argomenti).EsegueProve(p => p.VerificaP101()));
                     DatabaseDiProva.Collauda(db => new Program(db, argomenti).EsegueProve(p => p.VerificaP102()));
                     DatabaseDiProva.Collauda(db => new Program(db, argomenti).EsegueProve(p => p.VerificaP103()));
+                    foreach (bool stessoLotto in new[] { true, false })
+                        foreach (bool timeout in new[] { false, true })
+                            DatabaseDiProva.Collauda(db => new Program(db, argomenti)
+                                .EsegueProve(p => p.VerificaP104(stessoLotto, timeout)));
                     DatabaseDiProva.Collauda(db => new Program(db, argomenti).EsegueProve(p => p.MisuraCaricamento()));
                 }
 
