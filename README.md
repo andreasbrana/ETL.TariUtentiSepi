@@ -13,13 +13,13 @@ ETL process to acquire, process, and update TARI (waste tax) user records from S
 <!-- Procedura ETL (*Extract, Transform, Load*) per acquisire, elaborare e aggiornare nel Sistema Informativo Ambientale del Comune di Pisa l'anagrafe degli utenti della Tassa sui Rifiuti (TARI) proveniente dal gestionale di SEPi S.p.A. (Società Entrate Pisa). -->
 
 > [!IMPORTANT]
-> The project is in alpha. The executable can replace the TARI snapshot and register a batch in SQL Server. Use an isolated database and synthetic data for testing. See the [development status](#17-development-status) and the [Phase 2 roadmap](ROADMAP.md).
+> The project is in alpha. The executable can replace the TARI snapshot and register a batch in SQL Server. Use an isolated database and synthetic data for testing. See the [development status](#17-development-status) and the [project roadmap](ROADMAP.md).
 
 ## Indice
 
-1. [Introduzione](#1-introduzione)
-2. [Finalità e obiettivi](#2-finalità-e-obiettivi)
-3. [Contesto applicativo](#3-contesto-applicativo)
+1. [Introduzione](#1-introduction)
+2. [Finalità e obiettivi](#2-purpose-and-objectives)
+3. [Contesto applicativo](#3-application-context)
 4. [Architettura della soluzione](#4-architettura-della-soluzione)
 5. [Origine e contenuto dei dati](#5-origine-e-contenuto-dei-dati)
 6. [Processo ETL](#6-processo-etl)
@@ -68,6 +68,8 @@ Within the scope of institutional purposes and applicable authorizations, inform
 The ETL process handles data integration. The SIA application components handle data retrieval and subsequent processing.
 
 ## 4. Architettura della soluzione
+
+La sezione descrive la versione `v1.1.0-alpha.7`. Per la progettazione della Fase 3 consultare [P2.01](Documentazione/P2.01/README.md).
 
 ### 4.1 Architettura logica
 
@@ -436,6 +438,8 @@ ETL.TariUtentiSepi/
 │   │   ├── P0.09.sql
 │   │   └── P0.09-bis.sql
 │   └── README.md
+├── Documentazione/
+│   └── P2.01/
 ├── ETL.TariUtentiSepi/
 │   ├── Properties/
 │   │   └── AssemblyInfo.cs
@@ -465,7 +469,8 @@ ETL.TariUtentiSepi/
 | [ETL.TariUtentiSepi.slnx](ETL.TariUtentiSepi.slnx) | Soluzione Visual Studio |
 | [LICENSE](LICENSE) | Licenza di distribuzione |
 | [README.md](README.md) | Documentazione generale |
-| [ROADMAP.md](ROADMAP.md) | Fase 2, priorità e criteri di accettazione |
+| [Documentazione/P2.01](Documentazione/P2.01/README.md) | Analisi, progetto architetturale e transizione |
+| [ROADMAP.md](ROADMAP.md) | Piano della Fase 3 e chiusura della Fase 2 |
 
 ## 10. Requisiti di sistema
 
@@ -861,9 +866,11 @@ Use synthetic or properly anonymized data for development, testing, and demonstr
 
 ## 17. Development status
 
+**[Fase 3](ROADMAP.md) · P2.01 conclusa.** Il responsabile del progetto ha approvato le [tre decisioni architetturali](Documentazione/P2.01/README.md#decisioni-approvate) sulla separazione delle fasi ETL. P2.02 è in attesa di una conferma distinta per l’avvio.
+
 **Fase 1 chiusa** con [`v1.1.0-alpha.6`](https://github.com/andreasbrana/ETL.TariUtentiSepi/releases/tag/v1.1.0-alpha.6). Le [conferme successive al verbale](ROADMAP.md#punto-di-partenza) completano le verifiche operative di P0.
 
-**[Fase 2](ROADMAP.md) chiusa** con [`v1.1.0-alpha.7`](https://github.com/andreasbrana/ETL.TariUtentiSepi/releases/tag/v1.1.0-alpha.7). Le PR #16–#21 hanno consolidato timeout, formato delle date, gestione degli errori, validazione della consegna, concorrenza e sicurezza SQL.
+**[Fase 2](ROADMAP.md#fase-2--consolidamento-dellaffidabilità) chiusa** con [`v1.1.0-alpha.7`](https://github.com/andreasbrana/ETL.TariUtentiSepi/releases/tag/v1.1.0-alpha.7). Le PR #16–#21 hanno consolidato timeout, formato delle date, gestione degli errori, validazione della consegna, concorrenza e sicurezza SQL.
 
 **P1.06 · Collaudo integrato.** La candidata `57f760b` ha superato [689 prove automatiche](Tests/P1.06/README.md), incluse 322 su SQL Server 2022. Il 20 dicembre 2026 è stato confermato il successo del collaudo operativo.
 
