@@ -1,8 +1,8 @@
 # P1.06 · Verbale di collaudo integrato della Fase 2
 
-**20 dicembre 2026 · Collaudo automatico superato. Chiusura operativa in attesa di riscontro.**
+**20 dicembre 2026 · Fase 2 chiusa con [`v1.1.0-alpha.7`](https://github.com/andreasbrana/ETL.TariUtentiSepi/releases/tag/v1.1.0-alpha.7).**
 
-La candidata ha superato **689 prove su 689**. Il passaggio ancora aperto è la verifica con l’account del servizio, sulla rete e nei tempi dello scheduler effettivo. La [scheda operativa](Riscontro-operativo.md) raccoglie i riscontri necessari senza allegare dati personali.
+La candidata ha superato **689 prove su 689**. Il responsabile del progetto ha confermato il completamento con successo del collaudo nell’ambiente operativo. La [scheda operativa](Riscontro-operativo.md) resta disponibile per ripetere le verifiche.
 
 ## Candidata
 
@@ -71,14 +71,8 @@ Durante lo sviluppo dei test sono emerse anche anomalie di sincronizzazione e di
 
 ## Decisione di chiusura
 
-**Decisione attuale.** Mantenere `57f760b` come candidata e rinviare la chiusura formale di P1 e il consolidamento della versione fino al riscontro operativo. La versione proposta è `v1.1.0-alpha.7`, in continuità con [`v1.1.0-alpha.6`](https://github.com/andreasbrana/ETL.TariUtentiSepi/releases/tag/v1.1.0-alpha.6). La conferma operativa di P0 riguarda quella versione precedente.
+Il 20 dicembre 2026 il responsabile del progetto ha confermato l’esito positivo del collaudo operativo e autorizzato la chiusura di P1. La conferma è complessiva. I tempi riportati in questo verbale provengono esclusivamente da GitHub Actions. Non sono stati comunicati tempi puntuali della rete operativa, limite dello scheduler o dettagli dei singoli tentativi di recupero.
 
-| Verifica residua | Stato |
-|---|---|
-| Avvio effettivo dallo scheduler con account di servizio, TLS e privilegi previsti | Da confermare |
-| Volumi, tempi in rete e margine rispetto al limite dell’attività | Da misurare |
-| Recupero dopo errore e riconciliazione del lotto con il registro nel contesto del servizio | Da confermare |
-
-Raccogliere solo la [sintesi tecnica](Riscontro-operativo.md#4-sintesi-da-riportare-nel-verbale). Se emerge un’anomalia bloccante, documentarla e ripetere le verifiche sulla candidata corretta prima di decidere il consolidamento.
+**Decisione.** Consolidare [`v1.1.0-alpha.7`](https://github.com/andreasbrana/ETL.TariUtentiSepi/releases/tag/v1.1.0-alpha.7) sul merge della [PR #22](https://github.com/andreasbrana/ETL.TariUtentiSepi/pull/22). La PR aggiorna soltanto la documentazione della candidata `57f760b`. Restano invariati codice applicativo, DDL, test e workflow. Il tag chiude la Fase 2. Gli interventi architetturali e tecnologici restano separati.
 
 Resta il limite documentato di [`solo_csv`](../../README.md#123-consegna-del-csv-p008). Senza un riscontro indipendente all’origine, un file stabile troncato dopo una riga completa può superare i controlli. La formalizzazione del tracciato e della consegna con SEPi resta aperta.

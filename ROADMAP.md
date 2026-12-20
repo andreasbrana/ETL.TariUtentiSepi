@@ -1,6 +1,6 @@
 # Fase 2 · Consolidamento dell’affidabilità
 
-**P1.06 in corso.** Le PR da [#16](https://github.com/andreasbrana/ETL.TariUtentiSepi/pull/16) a [#21](https://github.com/andreasbrana/ETL.TariUtentiSepi/pull/21) sono integrate in `main`. Il [verbale di collaudo](Tests/P1.06/README.md) riporta i risultati della candidata `57f760b`. La chiusura della fase attende il riscontro con l’account del servizio.
+**Fase 2 chiusa il 20 dicembre 2026 con [`v1.1.0-alpha.7`](https://github.com/andreasbrana/ETL.TariUtentiSepi/releases/tag/v1.1.0-alpha.7).** Il [verbale P1.06](Tests/P1.06/README.md) documenta gli interventi integrati con le PR #16–#21, le prove automatiche e la conferma del collaudo operativo. La [PR #22](https://github.com/andreasbrana/ETL.TariUtentiSepi/pull/22) formalizza la chiusura.
 
 L’obiettivo è proteggere l’ultimo snapshot valido in caso di rallentamenti, errori o esecuzioni concorrenti. Lo scheduler continua a ricevere `0` per il successo e `1` per il fallimento. In caso di errore il log deve consentire all’operatore di distinguere un rollback riuscito, una pubblicazione già confermata e un esito incerto.
 
@@ -127,8 +127,8 @@ La [candidata](Tests/P1.06/README.md#candidata) è il commit [`57f760b`](https:/
 
 - [x] Gli interventi da P1.01 a P1.05, incluso P1.01-bis, hanno PR integrate, criteri verificati nel collaudo automatico e istruzioni operative aggiornate.
 - [x] La [build Windows](https://github.com/andreasbrana/ETL.TariUtentiSepi/actions/runs/50521108488) e il [collaudo SQL Server 2022](https://github.com/andreasbrana/ETL.TariUtentiSepi/actions/runs/50654187812) hanno superato le regressioni P0 e le nuove prove. Sono documentati [689 esiti conformi](Tests/P1.06/README.md#risultati), inclusi 161 scenari SQL per modalità.
-- [ ] Completare il [riscontro operativo](Tests/P1.06/Riscontro-operativo.md) con tempi su volumi rappresentativi, limite dello scheduler, account di servizio e recupero dopo errore. Conservare solo evidenze tecniche prive di dati personali.
-- [ ] Completare la [decisione sulla versione](Tests/P1.06/README.md#decisione-di-chiusura) dopo il riscontro operativo. Il verbale distingue anomalie risolte e limiti residui.
+- [x] Il responsabile del progetto ha confermato il successo del [collaudo operativo](Tests/P1.06/Riscontro-operativo.md). La conferma è complessiva. Le misure pubblicate sono quelle del runner GitHub.
+- [x] Il verbale distingue anomalie risolte, limiti residui e [decisione di consolidare `v1.1.0-alpha.7`](Tests/P1.06/README.md#decisione-di-chiusura).
 
 ## Confini della fase
 

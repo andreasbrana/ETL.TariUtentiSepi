@@ -257,4 +257,4 @@ Un trigger temporaneo sul registro verifica `ORIGINAL_LOGIN()`, `CONNECTIONPROPE
 - Una connessione Windows prepara il database e verifica i risultati. L’ETL usa login temporanei dedicati, SQL e per P1.05 anche Windows. Nel database appartengono al solo ruolo applicativo `etl_tari_caricamento` oltre a `public`. I file delle password SQL usano DPAPI `CurrentUser`.
 - Il programma genera CSV sintetici, file DPAPI, INI e log in una cartella temporanea. Al termine rimuove i file, i login, il database e l’account temporaneo di P1.05. Il workflow non pubblica artefatti e GitHub elimina la macchina virtuale.
 
-La suite automatica usa un’istanza locale e dati sintetici. Il [collaudo operativo della Fase 1](../../ROADMAP.md#punto-di-partenza) si è concluso con successo. La verifica della rete e dei volumi della versione candidata P1 è prevista in [P1.06](../../ROADMAP.md#p106--collaudo-integrato-e-chiusura-di-p1).
+La suite automatica usa un’istanza locale e dati sintetici. Il successo del collaudo operativo è stato confermato separatamente per la [Fase 1](../../ROADMAP.md#punto-di-partenza) e la [Fase 2](../P1.06/README.md#decisione-di-chiusura).
