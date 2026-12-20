@@ -1,6 +1,6 @@
 # P2.01 · Come viene pubblicato un lotto oggi
 
-[Proposta architetturale](README.md) · [Roadmap](../../ROADMAP.md) · [Collaudo P1](../../Tests/P1.06/README.md)
+[Progetto architetturale](README.md) · [Roadmap](../../ROADMAP.md) · [Collaudo P1](../../Tests/P1.06/README.md)
 
 Analisi statica di [`v1.1.0-alpha.7`](https://github.com/andreasbrana/ETL.TariUtentiSepi/tree/v1.1.0-alpha.7), commit [`4e0bbe0`](https://github.com/andreasbrana/ETL.TariUtentiSepi/commit/4e0bbe04adc4926e0efd2f1022a645e61dddcfb5). I collegamenti al codice puntano al tag per consentire il confronto dopo il refactoring.
 

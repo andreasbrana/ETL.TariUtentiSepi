@@ -1,6 +1,17 @@
 # P2.01 · Transizione e collaudo
 
-[Architettura proposta](README.md) · [Comportamento di riferimento](Stato-attuale.md) · [Roadmap](../../ROADMAP.md)
+[Progetto architetturale](README.md) · [Comportamento di riferimento](Stato-attuale.md) · [Roadmap](../../ROADMAP.md)
+
+## Riferimenti per il confronto
+
+La [PR #23](https://github.com/andreasbrana/ETL.TariUtentiSepi/pull/23) chiude la progettazione di P2.01. Le [decisioni approvate](README.md#decisioni-approvate) fissano il perimetro del refactoring. L’avvio di P2.02 richiede una conferma distinta del responsabile del progetto.
+
+| Riferimento | Verifica prevista |
+|---|---|
+| Versione applicativa [`v1.1.0-alpha.7`](https://github.com/andreasbrana/ETL.TariUtentiSepi/tree/v1.1.0-alpha.7) · `4e0bbe0` | Conservare CLI, INI, formato dei log, regole sui 30 campi, contratto SQL e comportamento di recupero. |
+| Commit di merge della PR #23 su `main` | Punto di partenza del futuro ramo di lavoro. Verificare che rispetto al tag siano cambiati soltanto i cinque documenti Markdown della PR. Se `main` è avanzato, controllare le differenze prima del refactoring. |
+| [Verbale P1.06](../../Tests/P1.06/README.md#risultati) e [matrice degli esiti](Stato-attuale.md#esito-e-recupero) | Confrontare separatamente 230 prove del parser, 137 degli esiti e 161 scenari SQL per ciascuna modalità. Tenere separata la verifica DPAPI. |
+| [Pacchetto Windows della versione di riferimento](https://github.com/andreasbrana/ETL.TariUtentiSepi/actions/runs/50656999367) | Verificare il commit in `SOURCE.txt` e confrontare l’impronta dell’eseguibile con il [verbale](../../Tests/P1.06/README.md#candidata). L’archivio GitHub ha una conservazione limitata. |
 
 ## Percorso per P2.02
 

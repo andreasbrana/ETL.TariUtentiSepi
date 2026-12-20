@@ -1,10 +1,10 @@
 # P2.01 · Analisi e progettazione architetturale
 
-**Proposta per la Fase 3, in attesa di approvazione.** La versione di riferimento resta [`v1.1.0-alpha.7`](https://github.com/andreasbrana/ETL.TariUtentiSepi/tree/v1.1.0-alpha.7). P2.01 riguarda la documentazione. Nessuna delle nuove interfacce o strutture dati è già in esercizio.
+**P2.01 conclusa.** Il responsabile del progetto ha approvato le [tre decisioni architetturali](#decisioni-approvate) della [PR #23](https://github.com/andreasbrana/ETL.TariUtentiSepi/pull/23). La versione di riferimento resta [`v1.1.0-alpha.7`](https://github.com/andreasbrana/ETL.TariUtentiSepi/tree/v1.1.0-alpha.7). P2.01 riguarda la documentazione. Nessuna delle nuove interfacce o strutture dati è già in esercizio.
 
 [Stato attuale e riscontri nel codice](Stato-attuale.md) · [Transizione e collaudo](Transizione.md) · [Roadmap](../../ROADMAP.md)
 
-## Decisione proposta
+## Architettura di riferimento
 
 **Mantenere un solo eseguibile e separare l’acquisizione, la trasformazione e la pubblicazione con contratti interni.** Oggi chi vuole provare la conversione di una riga deve istanziare anche la classe che può cancellare lo snapshot. In P2.02 il trasformatore dovrà funzionare su un lettore in memoria. Il pubblicatore potrà ricevere soltanto un lotto interamente validato.
 
@@ -82,7 +82,7 @@ Il coordinatore apre la sessione SQL prima della selezione, come in P1, e la ril
 
 **Proprietà dei dati.** Per P2.02 mantenere un’unica `DataTable` interna, alimentata dal trasformatore e poi esposta in sola lettura, ad esempio tramite `IDataReader`. Nessuna seconda copia integrale e nessun riferimento scrivibile restituito al coordinatore. La definizione logica elenca nomi CSV, tipi, lunghezze e nullabilità. L’adattatore SQL associa ogni campo logico a una sola colonna di destinazione. Una prova dovrà confrontare entrambe le mappe con il DDL, escludendo `id`.
 
-Leggere il CSV direttamente durante la copia massiva ridurrebbe la memoria, ma sposterebbe la scoperta di una riga finale errata dentro la transazione. La proposta mantiene la validazione anticipata. Un’alternativa a memoria limitata potrà essere misurata con lo staging, prima di aprire la fase distruttiva.
+Leggere il CSV direttamente durante la copia massiva ridurrebbe la memoria, ma sposterebbe la scoperta di una riga finale errata dentro la transazione. La decisione approvata mantiene la validazione anticipata. Un’alternativa a memoria limitata potrà essere misurata con lo staging, prima di aprire la fase distruttiva.
 
 **Validità del lotto.** Un solo percorso di costruzione associa dati, data, GUID, conteggio e verifica finale. Solo il risultato completo di quel tentativo è pubblicabile. Un errore a fine file o una seconda lettura fallita devono lasciare il chiamante senza un lotto riutilizzabile. Solo la sorgente può attestare la verifica della consegna.
 
@@ -115,12 +115,14 @@ sequenceDiagram
 
 Il secondo processo può conoscere il lotto senza averlo pubblicato. Il primo può averlo pubblicato anche con codice `1`. Per questo la chiave del lotto, l’identificativo del tentativo e l’uscita del processo hanno funzioni diverse. Se le evidenze non coincidono si applica [`Verificare`](Stato-attuale.md#esito-e-recupero).
 
-## Decisioni da approvare
+## Decisioni approvate
 
-Per iniziare **P2.02** si propone di approvare insieme tre scelte reversibili.
+Il responsabile del progetto ha confermato i seguenti principi per la separazione delle fasi ETL.
 
 1. Un solo progetto e un solo processo, con dipendenze esplicite fra moduli interni.
-2. Lettura integrale in memoria e passaggio esplicito di un lotto validato. Le regole sui valori originali restano quelle di P1.
+2. Validazione integrale in memoria prima della pubblicazione e passaggio esplicito del lotto validato. Le regole sui valori originali restano quelle di P1.
 3. Un solo componente responsabile della transazione SQL, con ricontrollo della sorgente sotto blocco e diagnosi separata del commit.
+
+**P2.02 richiede una conferma di avvio separata.** I nomi e le firme dei componenti illustrano come applicare i principi. Il [piano di transizione](Transizione.md) descrive i passi successivi.
 
 Le [opzioni per staging, registro, logging, riconciliazione e tipi](Transizione.md#decisioni-successive) richiedono valutazioni dedicate prima dei rispettivi interventi. L’approvazione di questo disegno non introduce tabelle, nuovi privilegi, nuove destinazioni di log o conversioni.

@@ -2,13 +2,13 @@
 
 ## Fase 3 · Evoluzione architetturale
 
-**P2.01 in esame.** Il punto di partenza è [`v1.1.0-alpha.7`](https://github.com/andreasbrana/ETL.TariUtentiSepi/tree/v1.1.0-alpha.7), con [P1 conclusa](#fase-2--consolidamento-dellaffidabilità). La [proposta architetturale](Documentazione/P2.01/README.md) distingue ciò che è già in esercizio dalle modifiche da valutare. P2.01 non modifica il programma, il database o la distribuzione.
+**P2.01 conclusa con la [PR #23](https://github.com/andreasbrana/ETL.TariUtentiSepi/pull/23).** Il punto di partenza è [`v1.1.0-alpha.7`](https://github.com/andreasbrana/ETL.TariUtentiSepi/tree/v1.1.0-alpha.7), con [P1 conclusa](#fase-2--consolidamento-dellaffidabilità). Il [progetto architetturale](Documentazione/P2.01/README.md) distingue i principi approvati dalle ipotesi per gli interventi successivi. P2.01 non modifica il programma, il database o la distribuzione.
 
 L’obiettivo di P2 è rendere verificabile ogni passaggio dal file SEPi allo snapshot del SIA, conservando la pubblicazione atomica e gli esiti per lo scheduler. Il piano proposto procede per interventi separati.
 
 | Ordine | Intervento | Risultato da verificare |
 |---|---|---|
-| [P2.01](Documentazione/P2.01/README.md) | Analisi e progettazione architetturale | Il responsabile può verificare i confini fra componenti e valutare le decisioni per P2.02 sulla base del codice e delle prove di P1. |
+| [P2.01](Documentazione/P2.01/README.md) | Analisi e progettazione architetturale | Responsabilità e dipendenze documentate. Approvate le tre decisioni architetturali per la separazione delle fasi ETL. |
 | [P2.02](Documentazione/P2.01/Transizione.md#percorso-per-p202) | Separazione delle fasi ETL | Trasformazione provabile senza database. Il pubblicatore accetta solo un lotto validato. Contratti di P1 invariati. |
 | [P2.03](Documentazione/P2.01/Transizione.md#p203--staging-sql) | Staging SQL | Dati intermedi isolati per tentativo e verificati prima di sostituire lo snapshot. Rollback, trigger e concorrenza collaudati. |
 | [P2.04](Documentazione/P2.01/Transizione.md#p204--registro-delle-esecuzioni) | Registro delle esecuzioni | Identificazione dei tentativi, inclusi duplicati e interruzioni, separata dal registro dei lotti pubblicati. |
@@ -20,10 +20,14 @@ L’obiettivo di P2 è rendere verificabile ogni passaggio dal file SEPi allo sn
 ### P2.01 – Analisi e progettazione architetturale
 
 1. [Stato attuale](Documentazione/P2.01/Stato-attuale.md) con percorso del lotto, dipendenze nel codice, vincoli SQL e matrice degli esiti.
-2. [Architettura proposta](Documentazione/P2.01/README.md#dipendenze-consentite) con componenti, contratti, alternative e responsabilità sulla transazione.
+2. [Progetto architetturale](Documentazione/P2.01/README.md#dipendenze-consentite) con componenti, contratti, alternative e responsabilità sulla transazione.
 3. [Transizione e collaudo](Documentazione/P2.01/Transizione.md) con ordine delle modifiche, prove di equivalenza e ritorno alla versione precedente.
 
-**Criterio di passaggio a P2.02.** Condividere e approvare le [tre scelte di progetto](Documentazione/P2.01/README.md#decisioni-da-approvare). Le decisioni su staging, persistenza, dati e privilegi saranno valutate nei rispettivi interventi. Il cambio di framework, il formato SDK-style e `Microsoft.Data.SqlClient` restano nella Fase 4 (P3).
+**Decisioni approvate.** Il responsabile ha confermato le [tre scelte di progetto](Documentazione/P2.01/README.md#decisioni-approvate).
+
+### P2.02 – Separazione delle fasi ETL
+
+**In attesa di conferma per l’avvio.** Prima di intervenire sul codice, usare i [riferimenti per il confronto](Documentazione/P2.01/Transizione.md#riferimenti-per-il-confronto) e il [piano di transizione](Documentazione/P2.01/Transizione.md#percorso-per-p202). Le decisioni su staging, persistenza, dati e privilegi saranno valutate nei rispettivi interventi. Il cambio di framework, il formato SDK-style e `Microsoft.Data.SqlClient` restano nella Fase 4 (P3).
 
 ---
 

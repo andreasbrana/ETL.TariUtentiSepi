@@ -866,7 +866,7 @@ Use synthetic or properly anonymized data for development, testing, and demonstr
 
 ## 17. Development status
 
-**[Fase 3](ROADMAP.md) in progettazione.** [P2.01](Documentazione/P2.01/README.md) propone di separare acquisizione, trasformazione e pubblicazione nello stesso eseguibile. Il refactoring di P2.02 è in attesa di approvazione.
+**[Fase 3](ROADMAP.md) · P2.01 conclusa.** Il responsabile del progetto ha approvato le [tre decisioni architetturali](Documentazione/P2.01/README.md#decisioni-approvate) sulla separazione delle fasi ETL. P2.02 è in attesa di una conferma distinta per l’avvio.
 
 **Fase 1 chiusa** con [`v1.1.0-alpha.6`](https://github.com/andreasbrana/ETL.TariUtentiSepi/releases/tag/v1.1.0-alpha.6). Le [conferme successive al verbale](ROADMAP.md#punto-di-partenza) completano le verifiche operative di P0.
 
