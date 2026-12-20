@@ -11,7 +11,7 @@ Il progetto compila anche l'applicazione. Ogni prova esegue il percorso che rest
 
 Le prove controllano il codice restituito, i messaggi in console e nel log, l'ordine delle chiamate e il rilascio del database. Coprono la guida, i parametri, la configurazione, la disponibilità del log e della cartella, la scelta del lotto più recente, la consultazione del registro, la lettura del CSV, il controllo della cardinalità e la scrittura. Verificano anche la distinzione tra un errore prima della scrittura e un errore di log dopo il commit.
 
-Le implementazioni di prova di `IDatabase` e `IUtenze` simulano l'accesso a SQL Server e l'esito della scrittura. Alcuni casi usano il parser reale o tentano la consultazione del registro con una connessione assente. Nessun test apre connessioni di rete o richiede dati operativi.
+Le implementazioni di prova di `ISorgenteSepi` e `ISessionePubblicazione` simulano separatamente l’acquisizione e la pubblicazione. Alcuni casi usano il parser reale o tentano la consultazione del registro con una connessione assente. Nessun test apre connessioni di rete o richiede dati operativi.
 
 P0.06 aggiunge 13 casi per le due modalità di autenticazione. Verificano la protezione delle opzioni TLS durante apertura e riconnessione, l'isolamento dei valori nella stringa di connessione e il rifiuto senza accesso al database di configurazioni ambigue, incomplete o con password in chiaro.
 
@@ -51,3 +51,7 @@ Usare esclusivamente dati sintetici e una configurazione di collaudo. Eseguire l
 | Lettura del registro negata | 1 | Nessun tentativo di caricamento |
 | Errore di copia o di inserimento nel registro | 1 | Verificare il rollback di entrambe le operazioni |
 | Connessione interrotta durante il commit | 1 | Verificare il riscontro dopo la riconnessione. Riprovare solo se il lotto risulta assente e ripetibile |
+
+## P2.02 – Separazione delle fasi ETL
+
+Le [due prove sul lotto validato](ConsegnaCsv.cs) portano il totale a 139. Un tentativo diverso o una seconda pubblicazione non possono riusare il risultato. Una nuova acquisizione con manifest errato invalida il lotto precedente.

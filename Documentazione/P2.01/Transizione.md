@@ -4,7 +4,7 @@
 
 ## Riferimenti per il confronto
 
-La [PR #23](https://github.com/andreasbrana/ETL.TariUtentiSepi/pull/23) chiude la progettazione di P2.01. Le [decisioni approvate](README.md#decisioni-approvate) fissano il perimetro del refactoring. L’avvio di P2.02 richiede una conferma distinta del responsabile del progetto.
+La [PR #23](https://github.com/andreasbrana/ETL.TariUtentiSepi/pull/23) chiude la progettazione di P2.01. Le [decisioni approvate](README.md#decisioni-approvate) fissano il perimetro del refactoring. Il responsabile ha poi autorizzato [P2.02](../P2.02/README.md) e richiesto il solo `EXECUTE` sullo schema.
 
 | Riferimento | Verifica prevista |
 |---|---|
@@ -25,7 +25,7 @@ Si propone di spostare una responsabilità alla volta. Ogni passo deve lasciare 
 | 4. Isolare la pubblicazione | Spostare insieme blocco, controlli, preparazione, copia, registro, commit e rollback. Separare la sessione di verifica. Conservare il punto di simulazione del commit. | Con due processi verificare ordine dei lotti, una sola pubblicazione, rilascio del blocco e nessun nuovo invio dopo una risposta persa. |
 | 5. Comporre e semplificare | Spostare la creazione di `Esecuzione` da `Log` al punto di ingresso. Collegare i nuovi contratti al coordinatore e rimuovere i deleganti quando non usati. | Un solo GUID per tentativo, errore principale conservato, riepilogo coerente dopo il rilascio. Nessuna firma del coordinatore espone `SqlConnection` o `SqlTransaction`. |
 
-**Ritorno alla versione precedente.** In P2.02 rimangono invariati eseguibile atteso dallo scheduler, opzioni INI, formato del log, dati, DDL, privilegi e procedura SQL. In caso di regressione sospendere i nuovi avvii, verificare l’eventuale pubblicazione in corso e ripristinare il pacchetto precedente. Prima di rilanciare seguire le [regole di recupero](Stato-attuale.md#esito-e-recupero). Ripristinare il software non annulla un lotto già confermato.
+**Aggiornamento del piano.** Il requisito `EXECUTE` rende necessario aggiornare le procedure e il ruolo insieme al binario. Il ritorno al solo eseguibile di alpha.7 è incompatibile con i nuovi privilegi. Seguire le [istruzioni di installazione e recupero](../../Database/README.md#77-privilegi-di-esecuzione-p202). I riferimenti seguenti alle prove e alle alternative di staging partono dalla configurazione storica di P1. Ogni opzione successiva deve rispettare il vincolo di P2.02.
 
 ## Proteggere le prove esistenti
 

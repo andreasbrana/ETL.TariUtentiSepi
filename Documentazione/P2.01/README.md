@@ -123,6 +123,6 @@ Il responsabile del progetto ha confermato i seguenti principi per la separazion
 2. Validazione integrale in memoria prima della pubblicazione e passaggio esplicito del lotto validato. Le regole sui valori originali restano quelle di P1.
 3. Un solo componente responsabile della transazione SQL, con ricontrollo della sorgente sotto blocco e diagnosi separata del commit.
 
-**P2.02 richiede una conferma di avvio separata.** I nomi e le firme dei componenti illustrano come applicare i principi. Il [piano di transizione](Transizione.md) descrive i passi successivi.
+**Avvio di [P2.02](../P2.02/README.md) autorizzato.** Il disegno iniziale va letto insieme al successivo vincolo di sicurezza. L’account del servizio riceve solo `EXECUTE` sullo schema. Questo modifica il [piano di transizione](Transizione.md#percorso-per-p202) per l’accesso SQL e la distribuzione.
 
 Le [opzioni per staging, registro, logging, riconciliazione e tipi](Transizione.md#decisioni-successive) richiedono valutazioni dedicate prima dei rispettivi interventi. L’approvazione di questo disegno non introduce tabelle, nuovi privilegi, nuove destinazioni di log o conversioni.
