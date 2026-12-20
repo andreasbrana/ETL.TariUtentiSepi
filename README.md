@@ -863,7 +863,9 @@ Use synthetic or properly anonymized data for development, testing, and demonstr
 
 **Fase 1 chiusa** con [`v1.1.0-alpha.6`](https://github.com/andreasbrana/ETL.TariUtentiSepi/releases/tag/v1.1.0-alpha.6). Le [conferme successive al verbale](ROADMAP.md#punto-di-partenza) completano le verifiche operative di P0.
 
-La [Fase 2](ROADMAP.md) è in corso. La [PR #16](https://github.com/andreasbrana/ETL.TariUtentiSepi/pull/16) ha integrato i timeout di P1.01. La [PR #17](https://github.com/andreasbrana/ETL.TariUtentiSepi/pull/17) ha allineato le date di occupazione ai CSV SEPi. La [PR #18](https://github.com/andreasbrana/ETL.TariUtentiSepi/pull/18) ha introdotto le indicazioni di recupero. La [PR #19](https://github.com/andreasbrana/ETL.TariUtentiSepi/pull/19) ha rafforzato i controlli sul tracciato e sulla consegna in P1.03. La [PR #20](https://github.com/andreasbrana/ETL.TariUtentiSepi/pull/20) ha verificato la ripresa dopo un’interruzione con due processi concorrenti. [P1.05](ROADMAP.md#p105--credenziali-e-privilegi-sql-server) estende il collaudo alle credenziali e ai privilegi effettivi.
+**[Fase 2](ROADMAP.md) chiusa** con [`v1.1.0-alpha.7`](https://github.com/andreasbrana/ETL.TariUtentiSepi/releases/tag/v1.1.0-alpha.7). Le PR #16–#21 hanno consolidato timeout, formato delle date, gestione degli errori, validazione della consegna, concorrenza e sicurezza SQL.
+
+**P1.06 · Collaudo integrato.** La candidata `57f760b` ha superato [689 prove automatiche](Tests/P1.06/README.md), incluse 322 su SQL Server 2022. Il 20 dicembre 2026 è stato confermato il successo del collaudo operativo.
 
 | Componente | Stato |
 |---|---|
@@ -882,7 +884,7 @@ La [Fase 2](ROADMAP.md) è in corso. La [PR #16](https://github.com/andreasbrana
 | Logging applicativo e codici di uscita | Esito e codici di uscita (§13.3), identificativo comune al registro SQL, durata, conteggi, categoria e [indicazioni di recupero](#p102--recupero-dopo-un-errore) (P0.07 e P1.02) |
 | Test automatici | [Parser e cardinalità](Tests/P0.03/) e [propagazione degli esiti](Tests/P0.04/) |
 | Collaudo di integrazione | [322 prove di integrazione](Tests/P0.04-bis/) su SQL Server 2022 Express, compatibilità 160 |
-| Collaudo funzionale nell’ambiente operativo | Concluso con successo per la Fase 1 |
+| Collaudo funzionale nell’ambiente operativo | Concluso con successo per le Fasi 1 e 2 |
 
 ## 18. Technical documentation
 

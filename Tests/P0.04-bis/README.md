@@ -4,6 +4,8 @@
 
 Il collaudo esegue il binario Release di `ETL.TariUtentiSepi` con il parser e le transazioni reali. Confronta il codice restituito a Windows, la diagnostica e i dati persistiti. Ogni prova negativa verifica la causa prevista e lo stato delle tabelle, inclusi i casi in cui il server ha già confermato la transazione.
 
+Il [verbale P1.06](../P1.06/README.md) riporta gli esiti per modalità e le misure della candidata P1. I tempi pubblicati nella sezione P1.01 si riferiscono al collaudo originario di quell’intervento.
+
 ## Esito iniziale P0.04-bis
 
 [GitHub Actions, esecuzione n. 3](https://github.com/andreasbrana/ETL.TariUtentiSepi/actions/runs/50358993326) ha superato **24 prove su 24** sul [commit `9c5998b`](https://github.com/andreasbrana/ETL.TariUtentiSepi/commit/9c5998b0a016557ffc9c8a6c3230dc5f9d0a9b30) con SQL Server 2022 Express 16.0.1000.6, compatibilità 160. In entrambe le modalità i due errori forzati hanno lasciato invariate le tabelle e il nuovo tentativo è riuscito. Dopo la verifica è stato rimosso l'avvio temporaneo sul push del ramo di sviluppo.
@@ -255,4 +257,4 @@ Un trigger temporaneo sul registro verifica `ORIGINAL_LOGIN()`, `CONNECTIONPROPE
 - Una connessione Windows prepara il database e verifica i risultati. L’ETL usa login temporanei dedicati, SQL e per P1.05 anche Windows. Nel database appartengono al solo ruolo applicativo `etl_tari_caricamento` oltre a `public`. I file delle password SQL usano DPAPI `CurrentUser`.
 - Il programma genera CSV sintetici, file DPAPI, INI e log in una cartella temporanea. Al termine rimuove i file, i login, il database e l’account temporaneo di P1.05. Il workflow non pubblica artefatti e GitHub elimina la macchina virtuale.
 
-La suite automatica usa un’istanza locale e dati sintetici. Il [collaudo operativo della Fase 1](../../ROADMAP.md#punto-di-partenza) si è concluso con successo. La verifica della rete e dei volumi della versione candidata P1 è prevista in [P1.06](../../ROADMAP.md#p106--collaudo-integrato-e-chiusura-di-p1).
+La suite automatica usa un’istanza locale e dati sintetici. Il successo del collaudo operativo è stato confermato separatamente per la [Fase 1](../../ROADMAP.md#punto-di-partenza) e la [Fase 2](../P1.06/README.md#decisione-di-chiusura).
