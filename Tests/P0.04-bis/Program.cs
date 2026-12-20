@@ -131,11 +131,22 @@ file_password=test.dpapi");
                 VerificaInvarianza("Riduzione oltre soglia", "20261203", Csv("C", 2), "riduzione di cardinalità");
 
                 string valido = Csv("C", 3);
-                const string registro = "tari_utenti_sepi.UTENTI_AGGIORNAMENTI";
-                _db.Esegue($"DENY SELECT ON {registro} TO [{_db.Utente}]");
+                _db.Esegue($"DENY EXECUTE ON tari_utenti_sepi.GiaAcquisito TO [{_db.Utente}]");
                 VerificaInvarianza("Lettura registro negata", "20261203", valido, "errore SQL 229",
                     riepilogo: "categoria=Autorizzazione lette=0 validate=0 caricate=0 scartate=0");
-                _db.Esegue($"REVOKE SELECT ON {registro} FROM [{_db.Utente}]");
+                _db.Esegue($"REVOKE EXECUTE ON tari_utenti_sepi.GiaAcquisito FROM [{_db.Utente}]");
+
+                _db.Esegue($"DENY EXECUTE ON tari_utenti_sepi.InserisciUtenze TO [{_db.Utente}]");
+                try
+                {
+                    VerificaInvarianza("P2.02 - Diniego della procedura di copia dopo la preparazione", "20261203",
+                        valido, "inserimento dati fallito (errore SQL 229)",
+                        riepilogo: "categoria=Autorizzazione lette=3 validate=3 caricate=0 scartate=0");
+                }
+                finally
+                {
+                    _db.Esegue($"REVOKE EXECUTE ON tari_utenti_sepi.InserisciUtenze FROM [{_db.Utente}]");
+                }
 
                 // L'indice forza un errore durante la copia massiva.
                 _db.Esegue("CREATE UNIQUE INDEX ux_prova ON tari_utenti_sepi.UTENTI(codice_soggetto)");
@@ -144,10 +155,10 @@ file_password=test.dpapi");
                     riepilogo: "categoria=Caricamento lette=3 validate=3 caricate=0 scartate=0");
                 _db.Esegue("DROP INDEX ux_prova ON tari_utenti_sepi.UTENTI");
 
-                _db.Esegue($"DENY INSERT ON {registro} TO [{_db.Utente}]");
+                _db.Esegue($"DENY EXECUTE ON tari_utenti_sepi.RegistraLotto TO [{_db.Utente}]");
                 VerificaInvarianza("Rollback dopo la copia", "20261203", valido, "aggiornamento registro fallito",
                     riepilogo: "categoria=Autorizzazione lette=3 validate=3 caricate=0 scartate=0");
-                _db.Esegue($"REVOKE INSERT ON {registro} FROM [{_db.Utente}]");
+                _db.Esegue($"REVOKE EXECUTE ON tari_utenti_sepi.RegistraLotto FROM [{_db.Utente}]");
 
                 Carica("Riprova dello stesso lotto dopo rollback", "20261203", "C", 3, 3);
 

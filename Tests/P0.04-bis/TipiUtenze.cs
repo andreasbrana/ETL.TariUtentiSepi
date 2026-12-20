@@ -98,10 +98,8 @@ namespace ETL.TariUtentiSepi.Tests
 
         private void VerificaVincoliUtenti()
         {
-            var configurazione = new Configurazione(Ini);
-            if (!configurazione.Legge(out _))
-                throw new InvalidDataException("Configurazione SQL di prova non valida.");
-            using SqlConnection sql = configurazione.Accesso.ApreConnessione();
+            // La sessione ETL non ha alcun diritto di scrittura diretta.
+            SqlConnection sql = _db.Amministrazione;
             const string inserisce = @"INSERT INTO tari_utenti_sepi.UTENTI
                 (ncf, superficie, data_inizio_occupazione, data_fine_occupazione) VALUES ";
 

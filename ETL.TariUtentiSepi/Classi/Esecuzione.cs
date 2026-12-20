@@ -1,5 +1,4 @@
 using System;
-using System.Data.SqlClient;
 using System.Diagnostics;
 using System.IO;
 using System.Security.Cryptography;
@@ -34,6 +33,17 @@ namespace ETL.TariUtentiSepi.Classi
         public long? CopiaMs { get; set; }
         private string _file;
 
+        // Un tentativo di rilettura invalida anche un risultato precedente già consegnato.
+        public int Lettura { get; private set; }
+
+        public void IniziaLettura()
+        {
+            Lettura++;
+            Lette = Validate = 0;
+            ConManifest = null;
+            Fase = Fase.Lettura;
+        }
+
         public void Seleziona(string lotto, string nomeFile)
         {
             Lotto = lotto;
@@ -64,7 +74,7 @@ namespace ETL.TariUtentiSepi.Classi
             if (Fase is not (Fase.Commit or Fase.Rollback))
             {
                 for (Exception causa = errore; causa != null; causa = causa.InnerException)
-                    if (causa is SqlException { Number: 229 })
+                    if (ErroreSql.Autorizzazione(causa))
                         return "Autorizzazione";
             }
             return Fase.ToString();

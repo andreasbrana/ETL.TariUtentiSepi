@@ -147,8 +147,8 @@ namespace ETL.TariUtentiSepi.Tests
             {
                 Console.SetOut(console);
                 Console.SetError(console);
-                codice = Applicazione.Esegue(_argomenti.Split(' '), () => new Database(),
-                    (db, data, esecuzione) => new Utenze(db, data, esecuzione, Conferma), Ini);
+                codice = Applicazione.Esegue(_argomenti.Split(' '),
+                    (c, e) => new PubblicatoreSql(c.Accesso, c.RiduzioneMassimaCardinalitaPercentuale, e, Conferma), Ini);
             }
             finally
             {

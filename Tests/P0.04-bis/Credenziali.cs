@@ -29,7 +29,7 @@ namespace ETL.TariUtentiSepi.Tests
                 VerificaCertificato(sql, windows);
                 Carica("P1.05 - SQL dopo il ripristino della fiducia TLS", "20260703", "C", 3, 3);
 
-                VerificaDiniego(_db.Utente, "INSERT", RegistroSql, "20260704", "D",
+                VerificaDiniego(_db.Utente, "EXECUTE", "tari_utenti_sepi.RegistraLotto", "20260704", "D",
                     "aggiornamento registro fallito (errore SQL 229)");
                 Carica("P1.05 - SQL con il solo ruolo dopo il rollback", "20260704", "D", 3, 4);
 

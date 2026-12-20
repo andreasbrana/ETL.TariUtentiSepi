@@ -14,15 +14,23 @@ namespace ETL.TariUtentiSepi.Tests
                     AND IS_ROLEMEMBER('db_ddladmin') = 0 AND IS_ROLEMEMBER('db_datawriter') = 0
                     AND IS_ROLEMEMBER('db_datareader') = 0 AND IS_ROLEMEMBER('etl_tari_caricamento') = 1
                     AND HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'CREATE TABLE') = 0
-                    AND HAS_PERMS_BY_NAME('tari_utenti_sepi.UTENTI', 'OBJECT', 'SELECT') = 1
-                    AND HAS_PERMS_BY_NAME('tari_utenti_sepi.UTENTI', 'OBJECT', 'INSERT') = 1
-                    AND HAS_PERMS_BY_NAME('tari_utenti_sepi.UTENTI_AGGIORNAMENTI', 'OBJECT', 'SELECT') = 1
-                    AND HAS_PERMS_BY_NAME('tari_utenti_sepi.UTENTI_AGGIORNAMENTI', 'OBJECT', 'INSERT') = 1
-                    AND HAS_PERMS_BY_NAME('tari_utenti_sepi.UTENTI', 'OBJECT', 'ALTER') = 0
-                    AND HAS_PERMS_BY_NAME('tari_utenti_sepi.UTENTI', 'OBJECT', 'DELETE') = 0
-                    AND HAS_PERMS_BY_NAME('tari_utenti_sepi.UTENTI', 'OBJECT', 'UPDATE') = 0
-                    AND HAS_PERMS_BY_NAME('tari_utenti_sepi.UTENTI_AGGIORNAMENTI', 'OBJECT', 'DELETE') = 0
-                    AND HAS_PERMS_BY_NAME('tari_utenti_sepi.UTENTI_AGGIORNAMENTI', 'OBJECT', 'UPDATE') = 0
+                    AND HAS_PERMS_BY_NAME('tari_utenti_sepi', 'SCHEMA', 'EXECUTE') = 1
+                    AND NOT EXISTS (SELECT 1 FROM sys.fn_my_permissions(N'tari_utenti_sepi', 'SCHEMA')
+                                    WHERE permission_name <> N'EXECUTE')
+                    AND ISNULL(HAS_PERMS_BY_NAME('tari_utenti_sepi.UTENTI', 'OBJECT', 'SELECT'), 0) = 0
+                    AND ISNULL(HAS_PERMS_BY_NAME('tari_utenti_sepi.UTENTI', 'OBJECT', 'INSERT'), 0) = 0
+                    AND ISNULL(HAS_PERMS_BY_NAME('tari_utenti_sepi.UTENTI', 'OBJECT', 'UPDATE'), 0) = 0
+                    AND ISNULL(HAS_PERMS_BY_NAME('tari_utenti_sepi.UTENTI', 'OBJECT', 'DELETE'), 0) = 0
+                    AND ISNULL(HAS_PERMS_BY_NAME('tari_utenti_sepi.UTENTI', 'OBJECT', 'ALTER'), 0) = 0
+                    AND ISNULL(HAS_PERMS_BY_NAME('tari_utenti_sepi.UTENTI', 'OBJECT', 'CONTROL'), 0) = 0
+                    AND ISNULL(HAS_PERMS_BY_NAME('tari_utenti_sepi.UTENTI', 'OBJECT', 'REFERENCES'), 0) = 0
+                    AND ISNULL(HAS_PERMS_BY_NAME('tari_utenti_sepi.UTENTI_AGGIORNAMENTI', 'OBJECT', 'SELECT'), 0) = 0
+                    AND ISNULL(HAS_PERMS_BY_NAME('tari_utenti_sepi.UTENTI_AGGIORNAMENTI', 'OBJECT', 'INSERT'), 0) = 0
+                    AND ISNULL(HAS_PERMS_BY_NAME('tari_utenti_sepi.UTENTI_AGGIORNAMENTI', 'OBJECT', 'UPDATE'), 0) = 0
+                    AND ISNULL(HAS_PERMS_BY_NAME('tari_utenti_sepi.UTENTI_AGGIORNAMENTI', 'OBJECT', 'DELETE'), 0) = 0
+                    AND ISNULL(HAS_PERMS_BY_NAME('tari_utenti_sepi.UTENTI_AGGIORNAMENTI', 'OBJECT', 'ALTER'), 0) = 0
+                    AND ISNULL(HAS_PERMS_BY_NAME('tari_utenti_sepi.UTENTI_AGGIORNAMENTI', 'OBJECT', 'CONTROL'), 0) = 0
+                    AND ISNULL(HAS_PERMS_BY_NAME('tari_utenti_sepi.UTENTI_AGGIORNAMENTI', 'OBJECT', 'REFERENCES'), 0) = 0
                     AND HAS_PERMS_BY_NAME('tari_utenti_sepi.PreparaCaricamento', 'OBJECT', 'EXECUTE') = 1
                     AND HAS_PERMS_BY_NAME('tari_utenti_sepi.PreparaCaricamento', 'OBJECT', 'ALTER') = 0
                 THEN 1 ELSE 0 END";
@@ -72,6 +80,28 @@ namespace ETL.TariUtentiSepi.Tests
 
             RifiutaComando(sql, "DELETE FROM tari_utenti_sepi.UTENTI WHERE 1 = 0", 229);
             Superato("Cancellazione diretta negata");
+
+            foreach (string tabella in new[] { "UTENTI", "UTENTI_AGGIORNAMENTI" })
+            {
+                string nome = "tari_utenti_sepi." + tabella;
+                string colonna = tabella == "UTENTI" ? "ncf" : "cardinalita";
+                RifiutaComando(sql, $"SELECT TOP (0) * FROM {nome}", 229);
+                RifiutaComando(sql, $"INSERT INTO {nome} ({colonna}) SELECT 1 WHERE 1 = 0", 229);
+                RifiutaComando(sql, $"UPDATE {nome} SET {colonna} = 1 WHERE 1 = 0", 229);
+                RifiutaComando(sql, $"DELETE FROM {nome} WHERE 1 = 0", 229);
+                Superato("P2.02 - SELECT, INSERT, UPDATE e DELETE diretti negati su " + tabella);
+            }
+
+            foreach (string chiamata in new[] {
+                "EXEC tari_utenti_sepi.InserisciUtenze @righe = N'[]'",
+                "EXEC tari_utenti_sepi.RegistraLotto '20261202', 3, '11111111-1111-1111-1111-111111111111'"
+            })
+            {
+                RifiutaComando(sql, chiamata, 51003);
+                using var senzaBlocco = sql.BeginTransaction();
+                RifiutaComando(sql, chiamata, 51004, senzaBlocco);
+            }
+            Superato("P2.02 - Copia e registrazione richiedono transazione e blocco");
 
             const string procedura = "tari_utenti_sepi.PreparaCaricamento";
             RifiutaComando(sql, "EXEC " + procedura, 51003);

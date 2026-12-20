@@ -8,7 +8,7 @@ namespace ETL.TariUtentiSepi.Classi
     /// <summary>
     /// Classe per la gestione del log.
     /// </summary>
-    internal class Log 
+    internal sealed class Log : IEventiEsecuzione
     {
         // Definisce le costanti
         public const string USO = "Usa: ETL.TariUtentiSepi.exe -a [-p] | -?";
@@ -40,10 +40,11 @@ $@"++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 
         private readonly string _indicatoreLancio;
         private string _nomeFile;
-        public Esecuzione Esecuzione { get; } = new();
+        private Esecuzione Esecuzione { get; }
 
-        public Log(bool pianificato)
+        public Log(bool pianificato, Esecuzione esecuzione)
         {
+            Esecuzione = esecuzione;
             _indicatoreLancio = pianificato ? OPERAZIONE_PIANIFICATA : OPERAZIONE_NON_PIANIFICATA;
         }
 
