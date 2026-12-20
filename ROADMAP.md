@@ -1,6 +1,6 @@
 # Fase 2 · Consolidamento dell’affidabilità
 
-**Fase in corso.** P1.01 è stato integrato con la [PR #16](https://github.com/andreasbrana/ETL.TariUtentiSepi/pull/16). La [PR #17](https://github.com/andreasbrana/ETL.TariUtentiSepi/pull/17) ha completato P1.01-bis. P1.02 è stato integrato con la [PR #18](https://github.com/andreasbrana/ETL.TariUtentiSepi/pull/18). La [PR #19](https://github.com/andreasbrana/ETL.TariUtentiSepi/pull/19) ha completato P1.03. La [PR #20](https://github.com/andreasbrana/ETL.TariUtentiSepi/pull/20) ha completato P1.04. Segue [P1.05](#p105--credenziali-e-privilegi-sql-server).
+**P1.06 in corso.** Le PR da [#16](https://github.com/andreasbrana/ETL.TariUtentiSepi/pull/16) a [#21](https://github.com/andreasbrana/ETL.TariUtentiSepi/pull/21) sono integrate in `main`. Il [verbale di collaudo](Tests/P1.06/README.md) riporta i risultati della candidata `57f760b`. La chiusura della fase attende il riscontro con l’account del servizio.
 
 L’obiettivo è proteggere l’ultimo snapshot valido in caso di rallentamenti, errori o esecuzioni concorrenti. Lo scheduler continua a ricevere `0` per il successo e `1` per il fallimento. In caso di errore il log deve consentire all’operatore di distinguere un rollback riuscito, una pubblicazione già confermata e un esito incerto.
 
@@ -123,12 +123,12 @@ Verificare il rinnovo delle credenziali SQL protette con DPAPI e l’esecuzione 
 
 ## P1.06 – Collaudo integrato e chiusura di P1
 
-Chiudere la fase su un unico commit candidato dopo aver raccolto le seguenti evidenze.
+La [candidata](Tests/P1.06/README.md#candidata) è il commit [`57f760b`](https://github.com/andreasbrana/ETL.TariUtentiSepi/commit/57f760be0a2641a5d43ba9f14cda8cc570b55da9) di `main`. Il [verbale](Tests/P1.06/README.md) associa a questo commit la build, l’archivio verificato e le prove SQL Server 2022.
 
-- [ ] Gli interventi da P1.01 a P1.05, incluso P1.01-bis, hanno PR integrate, criteri verificati e istruzioni operative aggiornate.
-- [ ] La [build Windows](.github/workflows/build-net48.yml) e il [collaudo SQL Server 2022](.github/workflows/integration-sql2022.yml) superano le regressioni P0 e le nuove prove. Il verbale riporta commit, collegamenti alle esecuzioni ed esiti per modalità.
-- [ ] Il collaudo della versione candidata verifica i tempi su volumi rappresentativi, l’esecuzione con l’account del servizio e il recupero dopo un errore. Si conservano solo evidenze tecniche prive di dati personali.
-- [ ] Il verbale distingue anomalie risolte, eventuali limiti residui e decisione sulla versione da consolidare.
+- [x] Gli interventi da P1.01 a P1.05, incluso P1.01-bis, hanno PR integrate, criteri verificati nel collaudo automatico e istruzioni operative aggiornate.
+- [x] La [build Windows](https://github.com/andreasbrana/ETL.TariUtentiSepi/actions/runs/50521108488) e il [collaudo SQL Server 2022](https://github.com/andreasbrana/ETL.TariUtentiSepi/actions/runs/50654187812) hanno superato le regressioni P0 e le nuove prove. Sono documentati [689 esiti conformi](Tests/P1.06/README.md#risultati), inclusi 161 scenari SQL per modalità.
+- [ ] Completare il [riscontro operativo](Tests/P1.06/Riscontro-operativo.md) con tempi su volumi rappresentativi, limite dello scheduler, account di servizio e recupero dopo errore. Conservare solo evidenze tecniche prive di dati personali.
+- [ ] Completare la [decisione sulla versione](Tests/P1.06/README.md#decisione-di-chiusura) dopo il riscontro operativo. Il verbale distingue anomalie risolte e limiti residui.
 
 ## Confini della fase
 

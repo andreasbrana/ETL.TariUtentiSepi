@@ -4,6 +4,8 @@
 
 Il collaudo esegue il binario Release di `ETL.TariUtentiSepi` con il parser e le transazioni reali. Confronta il codice restituito a Windows, la diagnostica e i dati persistiti. Ogni prova negativa verifica la causa prevista e lo stato delle tabelle, inclusi i casi in cui il server ha già confermato la transazione.
 
+Il [verbale P1.06](../P1.06/README.md) riporta gli esiti per modalità e le misure della candidata P1. I tempi pubblicati nella sezione P1.01 si riferiscono al collaudo originario di quell’intervento.
+
 ## Esito iniziale P0.04-bis
 
 [GitHub Actions, esecuzione n. 3](https://github.com/andreasbrana/ETL.TariUtentiSepi/actions/runs/50358993326) ha superato **24 prove su 24** sul [commit `9c5998b`](https://github.com/andreasbrana/ETL.TariUtentiSepi/commit/9c5998b0a016557ffc9c8a6c3230dc5f9d0a9b30) con SQL Server 2022 Express 16.0.1000.6, compatibilità 160. In entrambe le modalità i due errori forzati hanno lasciato invariate le tabelle e il nuovo tentativo è riuscito. Dopo la verifica è stato rimosso l'avvio temporaneo sul push del ramo di sviluppo.
