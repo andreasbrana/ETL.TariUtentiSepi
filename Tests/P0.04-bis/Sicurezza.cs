@@ -103,6 +103,18 @@ namespace ETL.TariUtentiSepi.Tests
             }
             Superato("P2.02 - Copia e registrazione richiedono transazione e blocco");
 
+            // Il rifiuto avviene prima di proiettare i campi e prima di inserire righe.
+            foreach (string valore in new[] {
+                "N'{}'", "N'[]'", "N'[' + REPLICATE(CONVERT(nvarchar(max), N'[],'), 10000) + N'[]]'"
+            })
+            {
+                using var conBlocco = sql.BeginTransaction();
+                RifiutaComando(sql, $@"EXEC tari_utenti_sepi.AcquisisciBlocco;
+                    DECLARE @righe nvarchar(max) = {valore};
+                    EXEC tari_utenti_sepi.InserisciUtenze @righe;", 51011, conBlocco);
+            }
+            Superato("P2.02 - Rifiuto di oggetto, batch vuoto o con oltre 10.000 righe");
+
             const string procedura = "tari_utenti_sepi.PreparaCaricamento";
             RifiutaComando(sql, "EXEC " + procedura, 51003);
             Superato("Procedura senza transazione respinta");

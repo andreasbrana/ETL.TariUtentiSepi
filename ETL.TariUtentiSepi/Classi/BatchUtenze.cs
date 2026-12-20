@@ -11,38 +11,40 @@ namespace ETL.TariUtentiSepi.Classi
     internal sealed class BatchUtenze
     {
         private const int Dimensione = 10000;
-        private static readonly (string Campo, string NomeSql)[] Mappa =
+        // Ordine interno di InserisciUtenze ($[0] ... $[29]), indipendente
+        // dall'ordine delle colonne nel CSV e dal loro ordine fisico in SQL.
+        private static readonly string[] Mappa =
         {
-            ("Codice soggetto", "codice_soggetto"),
-            ("Cognome/Denominazione", "cognome_denominazione"),
-            ("Nome", "nome"),
-            ("Codice Fiscale", "codice_fiscale"),
-            ("Partita IVA", "partita_iva"),
-            ("Indirizzo residenza", "indirizzo_residenza"),
-            ("Comune residenza", "comune_residenza"),
-            ("CAP residenza", "cap_residenza"),
-            ("Provincia residenza", "provincia_residenza"),
-            ("U.I.", "ui"),
-            ("Specie", "specie"),
-            ("Denominazione via", "denominazione_via"),
-            ("Civico", "civico"),
-            ("Bis", "bis"),
-            ("CAP U.I.", "cap_ui"),
-            ("Domestica/Non domestica", "domestica_non_domestica"),
-            ("Data inizio occupazione", "data_inizio_occupazione"),
-            ("Data fine occupazione", "data_fine_occupazione"),
-            ("Codice tessera", "codice_tessera"),
-            ("Tessera piattaforma", "tessera_piattaforma"),
-            ("Codice via", "codice_via"),
-            ("Categoria", "categoria"),
-            ("SubCategoria", "sub_categoria"),
-            ("Descrizione categoria", "descrizione_categoria"),
-            ("Foglio", "foglio"),
-            ("Numero", "numero"),
-            ("Subalterno", "subalterno"),
-            ("NCF", "ncf"),
-            ("Fonte aggiornamento NCF", "fonte_aggiornamento_ncf"),
-            ("Superficie", "superficie"),
+            "Codice soggetto",
+            "Cognome/Denominazione",
+            "Nome",
+            "Codice Fiscale",
+            "Partita IVA",
+            "Indirizzo residenza",
+            "Comune residenza",
+            "CAP residenza",
+            "Provincia residenza",
+            "U.I.",
+            "Specie",
+            "Denominazione via",
+            "Civico",
+            "Bis",
+            "CAP U.I.",
+            "Domestica/Non domestica",
+            "Data inizio occupazione",
+            "Data fine occupazione",
+            "Codice tessera",
+            "Tessera piattaforma",
+            "Codice via",
+            "Categoria",
+            "SubCategoria",
+            "Descrizione categoria",
+            "Foglio",
+            "Numero",
+            "Subalterno",
+            "NCF",
+            "Fonte aggiornamento NCF",
+            "Superficie",
         };
 
         private readonly IDataReader _righe;
@@ -54,7 +56,7 @@ namespace ETL.TariUtentiSepi.Classi
             if (righe.FieldCount != Mappa.Length)
                 throw new ErroreProcedura("numero di colonne incompatibile con la mappa SQL");
             for (int i = 0; i < Mappa.Length; i++)
-                _indici[i] = righe.GetOrdinal(Mappa[i].Campo);
+                _indici[i] = righe.GetOrdinal(Mappa[i]);
         }
 
         public string Prossimo()
@@ -67,11 +69,10 @@ namespace ETL.TariUtentiSepi.Classi
             do
             {
                 if (numero++ > 0) testo.Append(',');
-                testo.Append('{');
+                testo.Append('[');
                 for (int i = 0; i < Mappa.Length; i++)
                 {
                     if (i > 0) testo.Append(',');
-                    testo.Append('"').Append(Mappa[i].NomeSql).Append("\":");
                     object valore = _righe.GetValue(_indici[i]);
                     switch (valore)
                     {
@@ -83,7 +84,7 @@ namespace ETL.TariUtentiSepi.Classi
                         default: throw new ErroreProcedura("tipo di dato incompatibile con la mappa SQL");
                     }
                 }
-                testo.Append('}');
+                testo.Append(']');
             } while (numero < Dimensione && _righe.Read());
             return testo.Append(']').ToString();
         }

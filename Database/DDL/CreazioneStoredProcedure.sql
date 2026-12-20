@@ -154,7 +154,8 @@ BEGIN TRY
             DBCC CHECKIDENT (N''tari_utenti_sepi.UTENTI'', RESEED, 0) WITH NO_INFOMSGS;
         END;';
 
-    -- Un array per batch, sempre come parametro Unicode. Nessun tipo tabellare
+    -- Array di righe da 30 valori nell'ordine fissato da BatchUtenze.
+    -- Ogni riga omette i nomi dei campi per ridurre i byte trasmessi. Nessun tipo tabellare
     -- da autorizzare con REFERENCES. Il testo passa per nvarchar(max) per non
     -- troncare in OPENJSON prima che intervengano le colonne di destinazione.
     EXEC sys.sp_executesql N'
@@ -165,6 +166,8 @@ BEGIN TRY
             EXEC tari_utenti_sepi.RichiediBlocco;
             IF ISNULL(ISJSON(@righe, ARRAY), 0) <> 1
                 THROW 51011, N''Batch non valido.'', 1;
+            IF (SELECT COUNT_BIG(*) FROM OPENJSON(@righe)) NOT BETWEEN 1 AND 10000
+                THROW 51011, N''Numero di righe del batch non valido.'', 1;
 
             INSERT INTO tari_utenti_sepi.UTENTI (
                 codice_soggetto, cognome_denominazione, nome, codice_fiscale,
@@ -186,39 +189,37 @@ BEGIN TRY
                 foglio, numero, subalterno, ncf,
                 fonte_aggiornamento_ncf, superficie
             FROM OPENJSON(@righe) WITH (
-                codice_soggetto nvarchar(max) ''strict $.codice_soggetto'',
-                cognome_denominazione nvarchar(max) ''strict $.cognome_denominazione'',
-                nome nvarchar(max) ''strict $.nome'',
-                codice_fiscale nvarchar(max) ''strict $.codice_fiscale'',
-                partita_iva nvarchar(max) ''strict $.partita_iva'',
-                indirizzo_residenza nvarchar(max) ''strict $.indirizzo_residenza'',
-                comune_residenza nvarchar(max) ''strict $.comune_residenza'',
-                cap_residenza nvarchar(max) ''strict $.cap_residenza'',
-                provincia_residenza nvarchar(max) ''strict $.provincia_residenza'',
-                ui nvarchar(max) ''strict $.ui'',
-                specie nvarchar(max) ''strict $.specie'',
-                denominazione_via nvarchar(max) ''strict $.denominazione_via'',
-                civico nvarchar(max) ''strict $.civico'',
-                bis nvarchar(max) ''strict $.bis'',
-                cap_ui nvarchar(max) ''strict $.cap_ui'',
-                domestica_non_domestica nvarchar(max) ''strict $.domestica_non_domestica'',
-                data_inizio_occupazione date ''strict $.data_inizio_occupazione'',
-                data_fine_occupazione date ''strict $.data_fine_occupazione'',
-                codice_tessera nvarchar(max) ''strict $.codice_tessera'',
-                tessera_piattaforma nvarchar(max) ''strict $.tessera_piattaforma'',
-                codice_via nvarchar(max) ''strict $.codice_via'',
-                categoria nvarchar(max) ''strict $.categoria'',
-                sub_categoria nvarchar(max) ''strict $.sub_categoria'',
-                descrizione_categoria nvarchar(max) ''strict $.descrizione_categoria'',
-                foglio nvarchar(max) ''strict $.foglio'',
-                numero nvarchar(max) ''strict $.numero'',
-                subalterno nvarchar(max) ''strict $.subalterno'',
-                ncf smallint ''strict $.ncf'',
-                fonte_aggiornamento_ncf nvarchar(max) ''strict $.fonte_aggiornamento_ncf'',
-                superficie decimal(10,2) ''strict $.superficie''
+                codice_soggetto nvarchar(max) ''strict $[0]'',
+                cognome_denominazione nvarchar(max) ''strict $[1]'',
+                nome nvarchar(max) ''strict $[2]'',
+                codice_fiscale nvarchar(max) ''strict $[3]'',
+                partita_iva nvarchar(max) ''strict $[4]'',
+                indirizzo_residenza nvarchar(max) ''strict $[5]'',
+                comune_residenza nvarchar(max) ''strict $[6]'',
+                cap_residenza nvarchar(max) ''strict $[7]'',
+                provincia_residenza nvarchar(max) ''strict $[8]'',
+                ui nvarchar(max) ''strict $[9]'',
+                specie nvarchar(max) ''strict $[10]'',
+                denominazione_via nvarchar(max) ''strict $[11]'',
+                civico nvarchar(max) ''strict $[12]'',
+                bis nvarchar(max) ''strict $[13]'',
+                cap_ui nvarchar(max) ''strict $[14]'',
+                domestica_non_domestica nvarchar(max) ''strict $[15]'',
+                data_inizio_occupazione date ''strict $[16]'',
+                data_fine_occupazione date ''strict $[17]'',
+                codice_tessera nvarchar(max) ''strict $[18]'',
+                tessera_piattaforma nvarchar(max) ''strict $[19]'',
+                codice_via nvarchar(max) ''strict $[20]'',
+                categoria nvarchar(max) ''strict $[21]'',
+                sub_categoria nvarchar(max) ''strict $[22]'',
+                descrizione_categoria nvarchar(max) ''strict $[23]'',
+                foglio nvarchar(max) ''strict $[24]'',
+                numero nvarchar(max) ''strict $[25]'',
+                subalterno nvarchar(max) ''strict $[26]'',
+                ncf smallint ''strict $[27]'',
+                fonte_aggiornamento_ncf nvarchar(max) ''strict $[28]'',
+                superficie decimal(10,2) ''strict $[29]''
             );
-            IF @@ROWCOUNT NOT BETWEEN 1 AND 10000
-                THROW 51011, N''Numero di righe del batch non valido.'', 1;
         END;';
 
     EXEC sys.sp_executesql N'
@@ -293,7 +294,7 @@ BEGIN TRY
     COMMIT TRANSACTION;
 
     -- Restituisce un messaggio informativo nei log di esecuzione del client
-    PRINT N'Procedura e ruolo di caricamento predisposti.';
+    PRINT N'Procedure e ruolo di caricamento predisposti.';
 
 -- Chiude il blocco TRY e apre il blocco di gestione degli errori
 END TRY

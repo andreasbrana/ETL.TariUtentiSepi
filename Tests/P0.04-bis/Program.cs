@@ -150,7 +150,7 @@ file_password=test.dpapi");
                     _db.Esegue($"REVOKE EXECUTE ON tari_utenti_sepi.InserisciUtenze FROM [{_db.Utente}]");
                 }
 
-                // L'indice forza un errore durante la copia massiva.
+                // L'indice forza un errore durante l'inserimento.
                 _db.Esegue("CREATE UNIQUE INDEX ux_prova ON tari_utenti_sepi.UTENTI(codice_soggetto)");
                 VerificaInvarianza("Rollback durante la copia", "20261203",
                     valido.Replace("C0000003", "C0000001"), "inserimento dati fallito",
