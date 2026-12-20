@@ -76,7 +76,7 @@ namespace ETL.TariUtentiSepi.Classi
                     switch (valore)
                     {
                         case DBNull: testo.Append("null"); break;
-                        case string s: testo.Append(HttpUtility.JavaScriptStringEncode(s, addDoubleQuotes: true)); break;
+                        case string s: testo.Append('"').Append(HttpUtility.JavaScriptStringEncode(s)).Append('"'); break;
                         case DateTime data: testo.Append('"').Append(data.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)).Append('"'); break;
                         case short n: testo.Append(n.ToString(CultureInfo.InvariantCulture)); break;
                         case decimal d: testo.Append(d.ToString(CultureInfo.InvariantCulture)); break;

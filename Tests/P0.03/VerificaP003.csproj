@@ -22,16 +22,10 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Program.cs" />
-    <Compile Include="..\..\ETL.TariUtentiSepi\Classi\AccessoDatabase.cs" Link="Sorgenti\AccessoDatabase.cs" />
-    <Compile Include="..\..\ETL.TariUtentiSepi\Classi\Configurazione.cs" Link="Sorgenti\Configurazione.cs" />
-    <Compile Include="..\..\ETL.TariUtentiSepi\Classi\Eccezioni.cs" Link="Sorgenti\Eccezioni.cs" />
-    <Compile Include="..\..\ETL.TariUtentiSepi\Classi\Esecuzione.cs" Link="Sorgenti\Esecuzione.cs" />
-    <Compile Include="..\..\ETL.TariUtentiSepi\Classi\ManifestCsv.cs" Link="Sorgenti\ManifestCsv.cs" />
-    <Compile Include="..\..\ETL.TariUtentiSepi\Classi\Utenze.cs" Link="Sorgenti\Utenze.cs" />
-    <Compile Include="..\..\ETL.TariUtentiSepi\Classi\Utenze.Commit.cs" Link="Sorgenti\Utenze.Commit.cs" />
-    <Compile Include="..\..\ETL.TariUtentiSepi\Interfacce\IConfigurazione.cs" Link="Sorgenti\IConfigurazione.cs" />
-    <Compile Include="..\..\ETL.TariUtentiSepi\Interfacce\IDatabase.cs" Link="Sorgenti\IDatabase.cs" />
-    <Compile Include="..\..\ETL.TariUtentiSepi\Interfacce\IUtenze.cs" Link="Sorgenti\IUtenze.cs" />
+    <ProjectReference Include="..\..\ETL.TariUtentiSepi\ETL.TariUtentiSepi.csproj">
+      <Project>{F0BADC76-94CC-4378-B170-39F708D8D1B9}</Project>
+      <Name>ETL.TariUtentiSepi</Name>
+    </ProjectReference>
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
 </Project>

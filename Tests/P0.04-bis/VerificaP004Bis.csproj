@@ -26,6 +26,7 @@
     <Compile Include="..\FlussoSintetico.cs" Link="FlussoSintetico.cs" />
     <Compile Include="ConsegnaCsv.cs" />
     <Compile Include="Sicurezza.cs" />
+    <Compile Include="PubblicazioneSql.cs" />
     <Compile Include="Credenziali.cs" />
     <Compile Include="ProfiloWindows.cs" />
     <Compile Include="Tracciabilita.cs" />

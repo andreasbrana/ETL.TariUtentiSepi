@@ -18,6 +18,7 @@ namespace ETL.TariUtentiSepi.Tests
         private string Ini => Path.ChangeExtension(Eseguibile, ".ini");
         private string Log => Path.Combine(_cartella, "esito.log");
         private static int _superati;
+        private long? _piccoMemoria;
 
         private Program(DatabaseDiProva db, string argomenti)
         {
@@ -39,6 +40,7 @@ namespace ETL.TariUtentiSepi.Tests
                 foreach (string argomenti in new[] { "-a", "-a -p" })
                 {
                     DatabaseDiProva.Collauda(db => new Program(db, argomenti).EsegueProve(p => p.VerificaP105()));
+                    DatabaseDiProva.Collauda(db => new Program(db, argomenti).EsegueProve(p => p.VerificaP202()));
                     DatabaseDiProva.Collauda(db => new Program(db, argomenti).EsegueProve());
                     DatabaseDiProva.Collauda(db => new Program(db, argomenti).EsegueProve(p => p.VerificaP005Bis()));
                     DatabaseDiProva.Collauda(db => new Program(db, argomenti).EsegueProve(p => p.VerificaP008()));
@@ -250,7 +252,18 @@ file_password=test.dpapi");
             using var processo = Process.Start(avvio);
             var uscita = processo.StandardOutput.ReadToEndAsync();
             var errori = processo.StandardError.ReadToEndAsync();
-            if (!processo.WaitForExit(60000))
+            const int limite = 60000;
+            var tempo = Stopwatch.StartNew();
+            while (_piccoMemoria.HasValue && tempo.ElapsedMilliseconds < limite && !processo.WaitForExit(100))
+            {
+                try
+                {
+                    processo.Refresh();
+                    _piccoMemoria = Math.Max(_piccoMemoria.Value, processo.PeakWorkingSet64);
+                }
+                catch (InvalidOperationException) when (processo.HasExited) { break; }
+            }
+            if (!processo.WaitForExit((int)Math.Max(0, limite - tempo.ElapsedMilliseconds)))
             {
                 processo.Kill();
                 processo.WaitForExit();

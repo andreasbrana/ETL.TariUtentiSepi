@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Data;
-using System.Reflection;
 using System.Text;
 using System.Linq;
 using ETL.TariUtentiSepi.Classi;
@@ -35,14 +34,32 @@ namespace ETL.TariUtentiSepi.Tests
 
         private static string Riga(string[] campi) => string.Join(Separatore.ToString(), campi);
 
-        private static void Legge(Utenze utenze, string csv, bool terminale = false)
+        private sealed class Lettura
         {
-            using (var lettore = new StringReader(csv))
-                utenze.OttieneDati(lettore, Separatore, terminale);
+            public readonly Esecuzione Tentativo;
+            public RigheTrasformate Righe;
+
+            public Lettura(Esecuzione tentativo) => Tentativo = tentativo;
+
+            // Anche conservando il risultato precedente, dopo un errore il lettore
+            // deve rifiutarlo. Non si azzera Righe nel codice di prova.
+            public void VerificaInvalidazione()
+            {
+                if (Righe != null)
+                    Rifiuta(() => Righe.Apri().Dispose());
+                using var sessione = new PubblicatoreSql(null, null, Tentativo);
+                Rifiuta(() => sessione.Pubblica(null));
+            }
         }
 
-        // Il database nullo garantisce che i test non possano connettersi a SQL Server.
-        private static Utenze NuovaUtenza() => new Utenze(null, "20261217", new Esecuzione());
+        private static void Legge(Lettura utenze, string csv, bool terminale = false)
+        {
+            utenze.Tentativo.IniziaLettura();
+            using var lettore = new StringReader(csv);
+            utenze.Righe = TrasformatoreSepi.Leggi(lettore, Separatore, terminale, utenze.Tentativo);
+        }
+
+        private static Lettura NuovaUtenza() => new(new Esecuzione());
 
         private static void Asserisce(bool condizione)
         {
@@ -68,29 +85,29 @@ namespace ETL.TariUtentiSepi.Tests
         {
             var utenze = NuovaUtenza();
             Rifiuta(() => Legge(utenze, csv, terminale));
-            // Deve fallire PRIMA di accedere alla connessione (che qui non esiste).
-            Rifiuta(() => utenze.SovrascriveDati());
+            utenze.VerificaInvalidazione();
         }
 
-        private static void LeggeBytes(Utenze utenze, byte[] bytes, string codifica, bool terminale = true)
+        private static void LeggeBytes(Lettura utenze, byte[] bytes, string codifica, bool terminale = true)
         {
             Asserisce(Configurazione.ProvaInterpretaCodificaCsv(codifica, out Encoding encoding));
-            using (var flusso = new MemoryStream(bytes))
-                utenze.OttieneDati(flusso, encoding, Separatore, terminale);
+            utenze.Tentativo.IniziaLettura();
+            using var flusso = new MemoryStream(bytes);
+            using var lettore = DecodificaCsv.Apri(flusso, encoding);
+            utenze.Righe = TrasformatoreSepi.Leggi(lettore, Separatore, terminale, utenze.Tentativo);
         }
 
         private static void RifiutaBytes(byte[] bytes, string codifica)
         {
             var utenze = NuovaUtenza();
             Rifiuta(() => LeggeBytes(utenze, bytes, codifica));
-            Rifiuta(() => utenze.SovrascriveDati());
+            utenze.VerificaInvalidazione();
         }
 
-        private static void AsserisceValore(Utenze utenze, string colonna, object atteso)
+        private static void AsserisceValore(Lettura utenze, string colonna, object atteso)
         {
-            var campo = typeof(Utenze).GetField("_tabellaDati", BindingFlags.Instance | BindingFlags.NonPublic);
-            var tabella = (DataTable)campo.GetValue(utenze);
-            Asserisce(tabella.Rows.Count == 1 && Equals(tabella.Rows[0][colonna], atteso));
+            using var righe = utenze.Righe.Apri();
+            Asserisce(righe.Read() && Equals(righe[colonna], atteso) && !righe.Read());
         }
 
         private static void VerificaVirgolette(string denominazione, bool terminale)
@@ -227,7 +244,7 @@ namespace ETL.TariUtentiSepi.Tests
                         var campi = CreaRecord();
                         campi[indice] = testo;
                         var traccia = new Esecuzione();
-                        var utenze = new Utenze(null, "20261217", traccia);
+                        var utenze = new Lettura(traccia);
                         try
                         {
                             Legge(utenze, Header + "\n" + Riga(CreaRecord()) + "\n" + Riga(campi));
@@ -239,7 +256,7 @@ namespace ETL.TariUtentiSepi.Tests
                                 && !errore.Message.Contains("DATO_RISERVATO"));
                         }
                         Asserisce(traccia.Conteggi == "lette=2 validate=1 caricate=0 scartate=1");
-                        Rifiuta(() => utenze.SovrascriveDati());
+                        utenze.VerificaInvalidazione();
                     });
         }
 
@@ -257,7 +274,7 @@ namespace ETL.TariUtentiSepi.Tests
                         nomi.Insert(posizione, "RISERVATO");
                         valori.Insert(posizione, "VALORE_RISERVATO");
                         Esecuzione traccia = new();
-                        Utenze utenze = new(null, "20261217", traccia);
+                        Lettura utenze = new(traccia);
                         Legge(utenze, Header + fine + riga + fine, terminale);
                         try
                         {
@@ -269,7 +286,7 @@ namespace ETL.TariUtentiSepi.Tests
                             Asserisce(e.Message.Contains("attese 30 colonne, trovate 31") &&
                                 !e.Message.Contains("RISERVATO") && traccia.Lette == 0 && traccia.Validate == 0);
                         }
-                        Rifiuta(() => utenze.SovrascriveDati());
+                        utenze.VerificaInvalidazione();
                     });
 
                 yield return ($"P1.03 intestazione sostituita a parità di colonne, terminale {terminale}", () =>
@@ -338,22 +355,22 @@ namespace ETL.TariUtentiSepi.Tests
                 ("Conteggi senza intestazione e righe bianche", () =>
                 {
                     Esecuzione traccia = new();
-                    Utenze utenze = new(null, "20261217", traccia);
+                    Lettura utenze = new(traccia);
                     Legge(utenze, Header + "\n\n  \n" + Riga(CreaRecord()) + "\n" + Riga(CreaRecord()));
                     Asserisce(traccia.Conteggi == "lette=2 validate=2 caricate=0 scartate=0");
                 }),
                 ("Primo scarto, contatori conservati e dati invalidati", () =>
                 {
                     Esecuzione traccia = new();
-                    Utenze utenze = new(null, "20261217", traccia);
+                    Lettura utenze = new(traccia);
                     Rifiuta(() => Legge(utenze, Header + "\n" + Riga(CreaRecord()) + "\nerrata\n" + Riga(CreaRecord())));
                     Asserisce(traccia.Conteggi == "lette=2 validate=1 caricate=0 scartate=1");
-                    Rifiuta(() => utenze.SovrascriveDati());
+                    utenze.VerificaInvalidazione();
                 }),
                 ("BOM rifiutato dopo lettura valida, contatori azzerati", () =>
                 {
                     Esecuzione traccia = new();
-                    Utenze utenze = new(null, "20261217", traccia);
+                    Lettura utenze = new(traccia);
                     Legge(utenze, Header + "\n" + Riga(CreaRecord()));
                     Rifiuta(() => LeggeBytes(utenze, utf8Bom, "windows-1252"));
                     Asserisce(traccia.Conteggi == "lette=0 validate=0 caricate=0 scartate=0");
@@ -391,7 +408,7 @@ namespace ETL.TariUtentiSepi.Tests
                     var utenze = NuovaUtenza();
                     Legge(utenze, csvValido);
                     Rifiuta(() => Legge(utenze, Header));
-                    Rifiuta(() => utenze.SovrascriveDati());
+                    utenze.VerificaInvalidazione();
                 }),
                 ("Tracciato SEPi con separatore terminale e campo finale vuoto", () =>
                 {
@@ -457,15 +474,19 @@ namespace ETL.TariUtentiSepi.Tests
                     var utenze = NuovaUtenza();
                     LeggeBytes(utenze, utf8, "utf-8");
                     Rifiuta(() => LeggeBytes(utenze, cp1252, "utf-8"));
-                    Rifiuta(() => utenze.SovrascriveDati());
+                    utenze.VerificaInvalidazione();
                 }),
-                ("Sovrascrittura senza acquisizione", () => Rifiuta(() => NuovaUtenza().SovrascriveDati())),
-                ("Riduzione esattamente alla soglia", () => Utenze.VerificaRiduzioneCardinalita(90, 100, 10m)),
-                ("Riduzione oltre soglia", () => Rifiuta(() => Utenze.VerificaRiduzioneCardinalita(89, 100, 10m))),
-                ("Cardinalità aumentata", () => Utenze.VerificaRiduzioneCardinalita(110, 100, 0m)),
-                ("Cardinalità invariata", () => Utenze.VerificaRiduzioneCardinalita(100, 100, 0m)),
-                ("Cardinalità corrente zero", () => Rifiuta(() => Utenze.VerificaRiduzioneCardinalita(0, 100, 100m))),
-                ("Cardinalità precedente zero", () => Rifiuta(() => Utenze.VerificaRiduzioneCardinalita(1, 0, 100m))),
+                ("Sovrascrittura senza acquisizione", () =>
+                {
+                    using var sessione = new PubblicatoreSql(null, null, new Esecuzione());
+                    Rifiuta(() => sessione.Pubblica(null));
+                }),
+                ("Riduzione esattamente alla soglia", () => RegolePubblicazione.VerificaRiduzioneCardinalita(90, 100, 10m)),
+                ("Riduzione oltre soglia", () => Rifiuta(() => RegolePubblicazione.VerificaRiduzioneCardinalita(89, 100, 10m))),
+                ("Cardinalità aumentata", () => RegolePubblicazione.VerificaRiduzioneCardinalita(110, 100, 0m)),
+                ("Cardinalità invariata", () => RegolePubblicazione.VerificaRiduzioneCardinalita(100, 100, 0m)),
+                ("Cardinalità corrente zero", () => Rifiuta(() => RegolePubblicazione.VerificaRiduzioneCardinalita(0, 100, 100m))),
+                ("Cardinalità precedente zero", () => Rifiuta(() => RegolePubblicazione.VerificaRiduzioneCardinalita(1, 0, 100m))),
                 ("Soglia assente", () => Soglia(null, null)),
                 ("Soglia vuota", () => Soglia("", null)),
                 ("Soglia 0", () => Soglia("0", 0m)),

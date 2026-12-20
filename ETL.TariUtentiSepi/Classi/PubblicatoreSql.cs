@@ -239,15 +239,17 @@ namespace ETL.TariUtentiSepi.Classi
                 var parametro = comando.Parameters.Add("@righe", SqlDbType.NVarChar, -1);
 
                 // Un unico limite per tutti i gruppi, inclusa la serializzazione.
-                string contenuto;
-                while ((contenuto = batch.Prossimo()) != null)
+                while (true)
                 {
-                    parametro.Value = contenuto;
+                    parametro.Value = batch.Prossimo();
+                    if (parametro.Value == null)
+                        break;
                     double residuo = limite - tempo.Elapsed.TotalSeconds;
                     if (residuo <= 0)
                         throw new TimeoutException();
                     comando.CommandTimeout = (int)Math.Ceiling(residuo);
                     comando.ExecuteNonQuery();
+                    parametro.Value = null; // Non trattenere il batch durante la costruzione del successivo.
                     if (tempo.Elapsed.TotalSeconds >= limite)
                         throw new TimeoutException();
                 }
