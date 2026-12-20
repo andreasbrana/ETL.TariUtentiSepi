@@ -1,5 +1,4 @@
 ﻿using System;
-using System.Data.SqlClient;
 using System.Diagnostics;
 
 namespace ETL.TariUtentiSepi.Classi
@@ -15,19 +14,8 @@ namespace ETL.TariUtentiSepi.Classi
         public static bool TimeoutScaduto(Exception errore)
         {
             for (Exception causa = errore; causa != null; causa = causa.InnerException)
-                if (causa is ErroreProcedura { Timeout: true } or TimeoutException or SqlException { Number: -2 })
+                if (causa is ErroreProcedura { Timeout: true } or TimeoutException || ErroreSql.Timeout(causa))
                     return true;
-            return false;
-        }
-
-        // La sessione può essere già terminata quando SqlClient riceve l'errore.
-        public static bool SessioneInterrotta(Exception errore)
-        {
-            for (Exception causa = errore; causa != null; causa = causa.InnerException)
-                if (causa is SqlException sql)
-                    foreach (SqlError dettaglio in sql.Errors)
-                        if (dettaglio.Class >= 20 || dettaglio.Number == 596)
-                            return true;
             return false;
         }
 
@@ -38,7 +26,7 @@ namespace ETL.TariUtentiSepi.Classi
         public static string Descrive(Exception errore) => errore switch
         {
             ErroreProcedura => errore.Message,
-            SqlException sql => $"errore SQL {sql.Number}",
+            _ when ErroreSql.Numero(errore) is int numero => $"errore SQL {numero}",
             _ => $"errore imprevisto ({errore.GetType().Name})"
         };
     }

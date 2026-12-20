@@ -42,7 +42,7 @@ La cartella `DDL` (Data Definition Language) contiene gli script per la definizi
 |---|---|
 | [CreazioneSchema.sql](DDL/CreazioneSchema.sql) | Crea lo schema applicativo e la relativa proprietà estesa. |
 | [CreazioneTabelle.sql](DDL/CreazioneTabelle.sql) | Crea tabelle, chiavi primarie, indici, vincoli e proprietà estese. |
-| [CreazioneStoredProcedure.sql](DDL/CreazioneStoredProcedure.sql) | Crea o aggiorna la procedura di preparazione e configura il ruolo ETL. |
+| [CreazioneStoredProcedure.sql](DDL/CreazioneStoredProcedure.sql) | Installa le 13 procedure e configura il ruolo ETL con il solo `EXECUTE` sullo schema. |
 | [P0.05-bis.sql](Migrazioni/P0.05-bis.sql) | Aggiunge l'identificativo del tentativo ai database esistenti. |
 | [P0.09.sql](Migrazioni/P0.09.sql) | Aggiorna tipi e vincoli di `UTENTI` solo a tabella vuota. |
 | [P0.09-bis.sql](Migrazioni/P0.09-bis.sql) | Analizza lo snapshot testuale e, su richiesta, converte le quattro colonne con `UTENTI` popolata. |
@@ -81,7 +81,7 @@ La chiave `id` identifica il record nel database. Per identificare le utenze nel
 | `data_inizio_occupazione` | `date NOT NULL` | Data obbligatoria |
 | `data_fine_occupazione` | `date NULL` | Data uguale o successiva all'inizio oppure `NULL` |
 
-I vincoli `ck_UTENTI_ncf`, `ck_UTENTI_superficie` e `ck_UTENTI_date_occupazione` valgono anche per gli inserimenti diretti. La copia massiva dell'ETL usa `CheckConstraints` e `KeepNulls`. La colonna `fonte_aggiornamento_ncf` rimane `nvarchar(32) NULL`. La [normalizzazione della fonte](../README.md#p009--fonte-aggiornamento-ncf) è indipendente dal valore di `ncf`. La migrazione P0.09 lascia invariata la colonna della fonte.
+I vincoli `ck_UTENTI_ncf`, `ck_UTENTI_superficie` e `ck_UTENTI_date_occupazione` valgono anche per gli inserimenti diretti. `InserisciUtenze` usa un normale `INSERT … SELECT` con le colonne esplicite. SQL Server applica i vincoli, mantiene i valori `NULL` e attiva i trigger di inserimento. La colonna `fonte_aggiornamento_ncf` rimane `nvarchar(32) NULL`. La [normalizzazione della fonte](../README.md#p009--fonte-aggiornamento-ncf) è indipendente dal valore di `ncf`. La migrazione P0.09 lascia invariata la colonna della fonte.
 
 Le colonne `foglio`, `numero` (particella) e `subalterno` restano `nvarchar(8) NULL`. Il parser applica la [normalizzazione degli identificativi catastali](../README.md#p009--identificativi-catastali) prima di verificare la lunghezza. La migrazione P0.09 non modifica queste tre colonne.
 
@@ -138,7 +138,7 @@ Creare o selezionare il database di destinazione e verificare versione e compati
 | 2 | [CreazioneTabelle.sql](DDL/CreazioneTabelle.sql) | Schema `tari_utenti_sepi` |
 | 3 | [CreazioneStoredProcedure.sql](DDL/CreazioneStoredProcedure.sql) | Tabelle `UTENTI` e `UTENTI_AGGIORNAMENTI` |
 
-Eseguire gli script singolarmente e verificare ciascun esito. I primi due sono riservati alle nuove installazioni. Il terzo è ripetibile e serve anche per gli aggiornamenti a P0.06.
+Eseguire gli script singolarmente e verificare ciascun esito. I primi due sono riservati alle nuove installazioni. Il terzo è ripetibile e va eseguito anche negli [aggiornamenti a P2.02](#77-privilegi-di-esecuzione-p202).
 
 ### 7.3 Impostazioni di sessione
 
@@ -170,6 +170,9 @@ L'atomicità riguarda il singolo script. Se la creazione delle tabelle fallisce,
 | `51008` | Ultimo caricamento assente, senza cardinalità o con un conteggio diverso da `UTENTI`. |
 | `51009` | Almeno una riga storica incompatibile. Consultare il riepilogo in modalità diagnostica. |
 | `51010` | Conteggio, ID o valori non riconciliati durante la migrazione. |
+| `51011` | Parametro JSON non valido o batch fuori dall’intervallo da 1 a 10.000 righe. |
+| `51012` | Modulo eseguibile estraneo nello schema dedicato. |
+| `51013` | Ulteriore concessione al ruolo ETL sullo schema o sui suoi oggetti. |
 
 Gli errori nativi di SQL Server mantengono il proprio codice identificativo.
 
@@ -190,37 +193,36 @@ WHERE object_id = OBJECT_ID(N'tari_utenti_sepi.UTENTI_AGGIORNAMENTI')
 
 L'ETL verifica la colonna prima di cancellare lo snapshot e non esegue DDL. La sola aggiunta di `id_esecuzione` è compatibile con il binario precedente. P0.09 richiede invece di allineare schema e binario. Rimuoverla farebbe perdere gli identificativi già raccolti.
 
-### 7.7 Privilegi di esecuzione (P0.06)
+### 7.7 Privilegi di esecuzione (P2.02)
 
-A ETL fermo, il DBA esegue [CreazioneStoredProcedure.sql](DDL/CreazioneStoredProcedure.sql) nel database applicativo e assegna al ruolo `etl_tari_caricamento` un utente dedicato già associato al login Windows o SQL. Lo script crea il ruolo se manca, aggiorna la procedura e concede i seguenti permessi.
-
-| Oggetto | Permessi del ruolo |
-|---|---|
-| `tari_utenti_sepi.UTENTI` | `SELECT`, `INSERT` |
-| `tari_utenti_sepi.UTENTI_AGGIORNAMENTI` | `SELECT`, `INSERT` |
-| `tari_utenti_sepi.PreparaCaricamento` | `EXECUTE` |
-
-Esempio per un utente di database esistente, da sostituire con quello dell'installazione.
+L’account del servizio deve potersi connettere al database. Il suo **unico privilegio sullo schema applicativo** proviene da questo comando incluso in [CreazioneStoredProcedure.sql](DDL/CreazioneStoredProcedure.sql).
 
 ```sql
-ALTER ROLE etl_tari_caricamento ADD MEMBER [utente_etl];
+GRANT EXECUTE ON SCHEMA::tari_utenti_sepi TO etl_tari_caricamento;
 ```
 
-Controllare anche permessi diretti, gruppi Windows e appartenenze ad altri ruoli. Lo script non revoca privilegi già assegnati. Usare un'identità priva di ruoli amministrativi, di `db_ddladmin`, dei ruoli generali di lettura e scrittura e di permessi diretti di cancellazione o modifica dello schema. Con la stessa identità dell'ETL verificare i permessi effettivi.
+Il ruolo consente di sostituire l’intero snapshot attraverso le procedure. Riservarlo al servizio. Il blocco esclusivo coordina i processi, ma un titolare del ruolo può aprire una transazione e chiamare le procedure. Il DBA mantiene il controllo dello schema, delle procedure e dei trigger. Anche **i futuri moduli eseguibili** nello schema ricevono implicitamente `EXECUTE`. Tenere separati i moduli amministrativi.
 
-```sql
-SELECT * FROM sys.fn_my_permissions(N'tari_utenti_sepi.UTENTI', N'OBJECT');
-SELECT * FROM sys.fn_my_permissions(N'tari_utenti_sepi.UTENTI_AGGIORNAMENTI', N'OBJECT');
-SELECT * FROM sys.fn_my_permissions(N'tari_utenti_sepi.PreparaCaricamento', N'OBJECT');
-```
+#### Installazione e aggiornamento da alpha.7
 
-La procedura a testo fisso, senza parametri, esegue `DELETE` con blocco della tabella e `DBCC CHECKIDENT` nel contesto del proprietario. Richiede una transazione attiva e il blocco esclusivo di P0.05. La transazione resta sotto il controllo dell'ETL. La copia massiva verifica i vincoli ed esegue gli eventuali trigger di inserimento.
+1. Sospendere lo scheduler, attendere la fine delle esecuzioni e verificare l’ultimo lotto, GUID e conteggio con un account di controllo autorizzato. Predisporre il ripristino secondo le procedure del DBA.
+2. Per una nuova installazione seguire l’ordine del `7. Per un aggiornamento lasciare intatte le due tabelle. Verificare che siano già presenti `id_esecuzione` e i quattro campi tipizzati di P0.09. Per schemi più vecchi completare prima le migrazioni applicabili (`7.6, `7.8 o `7.9).
+3. Come DBA, nel database applicativo, eseguire per intero [CreazioneStoredProcedure.sql](DDL/CreazioneStoredProcedure.sql). In una transazione lo script crea o aggiorna le procedure e il ruolo, revoca al ruolo `SELECT` e `INSERT` sulle due tabelle e il precedente `EXECUTE` puntuale su `PreparaCaricamento`, poi concede `EXECUTE` sullo schema. Non cambia dati, utenti né appartenenze. Se rileva un modulo estraneo o ulteriori concessioni al ruolo sullo schema o sui suoi oggetti, annulla l’installazione. Esaminare la causa prima di rieseguire lo script.
+4. Per un nuovo utente di database già associato al login Windows o SQL, sostituire il nome nell’esempio ed eseguire `ALTER ROLE etl_tari_caricamento ADD MEMBER [utente_etl];`. Verificare anche i permessi diretti, i gruppi Windows, `public`, gli altri ruoli e i privilegi a livello di database e server. Lo script non elimina questi accessi. Escludere diritti di proprietà, amministrazione, lettura e scrittura diretta e `REFERENCES`.
+5. Distribuire l’eseguibile [P2.02](../Documentazione/P2.02/README.md) con le sue dipendenze. L’INI di alpha.7 resta valido. Verificare i permessi effettivi e seguire il [collaudo con l’account del servizio](../README.md#p105--rinnovo-e-verifica-con-laccount-di-servizio) prima di riattivare lo scheduler.
 
-Il ruolo autorizza la sostituzione integrale dello snapshot. Il blocco coordina le esecuzioni e non impedisce a un titolare del ruolo di avviare una sostituzione. Riservare questo ruolo al servizio ETL e la modifica della procedura e dei trigger al DBA. L'eseguibile P0.06 richiede anche il nuovo [formato dell'INI](../README.md#121-credenziali-e-cifratura-sql-server-p006).
+**In caso di errore** mantenere sospesi i lanci. Se il DDL fallisce, controllare che le modifiche siano state annullate. Se è stato applicato, usare un pacchetto compatibile con queste procedure e il solo `EXECUTE`. Alpha.7 richiedeva accesso diretto alle tabelle e il solo ripristino del vecchio eseguibile fallirebbe. Non ampliare i privilegi per riavviarlo. Verificare l’ultimo esito con il DBA prima di riprovare. Ripristinare il software non annulla un lotto già confermato.
 
 #### P1.05 – Verifica dei privilegi effettivi
 
-Durante il [rinnovo delle credenziali](../README.md#p105--rinnovo-e-verifica-con-laccount-di-servizio) aprire una nuova sessione sul database di destinazione con l’identità dell’ETL. Confrontare i risultati delle tre query precedenti con la tabella del §7.7. Una sessione aperta con l’account del DBA descriverebbe i privilegi del DBA.
+Durante il [rinnovo delle credenziali](../README.md#p105--rinnovo-e-verifica-con-laccount-di-servizio) aprire una nuova sessione sul database di destinazione con l’identità dell’ETL.
+
+```sql
+SELECT permission_name FROM sys.fn_my_permissions(N'tari_utenti_sepi', N'SCHEMA');
+EXEC tari_utenti_sepi.VerificaInstallazione;
+```
+
+Attesi un solo permesso `EXECUTE` e il risultato `1`. La verifica dello schema da sola non esclude concessioni sui singoli oggetti. Il DBA deve verificare separatamente anche quelle su tabelle e colonne. La mancata visibilità di un oggetto nei metadati dell’account ETL non prova l’assenza di tutti i permessi. Nel database isolato il [collaudo](../Tests/P0.04-bis/Sicurezza.cs) richiede anche il rifiuto delle operazioni dirette sulle due tabelle.
 
 ```sql
 SELECT CONVERT(nvarchar(40), CONNECTIONPROPERTY('auth_scheme')) AS metodo,
@@ -235,7 +237,7 @@ SELECT CONVERT(nvarchar(40), CONNECTIONPROPERTY('auth_scheme')) AS metodo,
 
 Attesi `SQL` per il login SQL o un metodo integrato per Windows, `ruolo_etl = 1` e tutti gli altri indicatori a zero. Verificare localmente anche la corrispondenza di `ORIGINAL_LOGIN()` con l’identità prevista. In presenza di un valore `NULL` o inatteso chiedere al DBA di verificare login, utente di database, gruppi, ruoli e permessi effettivi prima della ripresa.
 
-Il [collaudo automatico](../Tests/P0.04-bis/README.md#p105--credenziali-e-privilegi-sql-server) simula due dinieghi nel database temporaneo. In esercizio i controlli SQL riportati qui sono di sola lettura. Evitare modifiche di prova ai permessi o al certificato operativo.
+Il [collaudo automatico](../Tests/P0.04-bis/README.md#p105--credenziali-e-privilegi-sql-server) simula dinieghi di esecuzione nel database temporaneo. In esercizio i controlli SQL riportati qui sono di sola lettura. Evitare modifiche di prova ai permessi o al certificato operativo.
 
 ### 7.8 Aggiornamento P0.09
 
@@ -297,6 +299,8 @@ La migrazione P0.09-bis richiede il formato esatto `gg/MM/aaaa` per le date test
 5. Se manca la risposta durante il commit, verificare schema, vincoli e conteggi in una nuova sessione prima di ogni tentativo. Lo script rifiuta una seconda conversione. Per tornare allo schema testuale dopo il commit serve il backup precedente e il binario corrispondente. Valutare con il DBA eventuali caricamenti successivi prima del ripristino.
 
 ## 8. Verifica dell'installazione
+
+Usare un account di controllo autorizzato per le query di ispezione. Per l’identità ETL seguire il [`7.7](#77-privilegi-di-esecuzione-p202).
 
 ### 8.1 Versione e livello di compatibilità
 

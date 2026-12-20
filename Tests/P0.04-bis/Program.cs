@@ -18,6 +18,7 @@ namespace ETL.TariUtentiSepi.Tests
         private string Ini => Path.ChangeExtension(Eseguibile, ".ini");
         private string Log => Path.Combine(_cartella, "esito.log");
         private static int _superati;
+        private long? _piccoMemoria;
 
         private Program(DatabaseDiProva db, string argomenti)
         {
@@ -39,6 +40,7 @@ namespace ETL.TariUtentiSepi.Tests
                 foreach (string argomenti in new[] { "-a", "-a -p" })
                 {
                     DatabaseDiProva.Collauda(db => new Program(db, argomenti).EsegueProve(p => p.VerificaP105()));
+                    DatabaseDiProva.Collauda(db => new Program(db, argomenti).EsegueProve(p => p.VerificaP202()));
                     DatabaseDiProva.Collauda(db => new Program(db, argomenti).EsegueProve());
                     DatabaseDiProva.Collauda(db => new Program(db, argomenti).EsegueProve(p => p.VerificaP005Bis()));
                     DatabaseDiProva.Collauda(db => new Program(db, argomenti).EsegueProve(p => p.VerificaP008()));
@@ -131,23 +133,34 @@ file_password=test.dpapi");
                 VerificaInvarianza("Riduzione oltre soglia", "20261203", Csv("C", 2), "riduzione di cardinalità");
 
                 string valido = Csv("C", 3);
-                const string registro = "tari_utenti_sepi.UTENTI_AGGIORNAMENTI";
-                _db.Esegue($"DENY SELECT ON {registro} TO [{_db.Utente}]");
+                _db.Esegue($"DENY EXECUTE ON tari_utenti_sepi.GiaAcquisito TO [{_db.Utente}]");
                 VerificaInvarianza("Lettura registro negata", "20261203", valido, "errore SQL 229",
                     riepilogo: "categoria=Autorizzazione lette=0 validate=0 caricate=0 scartate=0");
-                _db.Esegue($"REVOKE SELECT ON {registro} FROM [{_db.Utente}]");
+                _db.Esegue($"REVOKE EXECUTE ON tari_utenti_sepi.GiaAcquisito FROM [{_db.Utente}]");
 
-                // L'indice forza un errore durante la copia massiva.
+                _db.Esegue($"DENY EXECUTE ON tari_utenti_sepi.InserisciUtenze TO [{_db.Utente}]");
+                try
+                {
+                    VerificaInvarianza("P2.02 - Diniego della procedura di copia dopo la preparazione", "20261203",
+                        valido, "inserimento dati fallito (errore SQL 229)",
+                        riepilogo: "categoria=Autorizzazione lette=3 validate=3 caricate=0 scartate=0");
+                }
+                finally
+                {
+                    _db.Esegue($"REVOKE EXECUTE ON tari_utenti_sepi.InserisciUtenze FROM [{_db.Utente}]");
+                }
+
+                // L'indice forza un errore durante l'inserimento.
                 _db.Esegue("CREATE UNIQUE INDEX ux_prova ON tari_utenti_sepi.UTENTI(codice_soggetto)");
                 VerificaInvarianza("Rollback durante la copia", "20261203",
                     valido.Replace("C0000003", "C0000001"), "inserimento dati fallito",
                     riepilogo: "categoria=Caricamento lette=3 validate=3 caricate=0 scartate=0");
                 _db.Esegue("DROP INDEX ux_prova ON tari_utenti_sepi.UTENTI");
 
-                _db.Esegue($"DENY INSERT ON {registro} TO [{_db.Utente}]");
+                _db.Esegue($"DENY EXECUTE ON tari_utenti_sepi.RegistraLotto TO [{_db.Utente}]");
                 VerificaInvarianza("Rollback dopo la copia", "20261203", valido, "aggiornamento registro fallito",
                     riepilogo: "categoria=Autorizzazione lette=3 validate=3 caricate=0 scartate=0");
-                _db.Esegue($"REVOKE INSERT ON {registro} FROM [{_db.Utente}]");
+                _db.Esegue($"REVOKE EXECUTE ON tari_utenti_sepi.RegistraLotto FROM [{_db.Utente}]");
 
                 Carica("Riprova dello stesso lotto dopo rollback", "20261203", "C", 3, 3);
 
@@ -239,7 +252,18 @@ file_password=test.dpapi");
             using var processo = Process.Start(avvio);
             var uscita = processo.StandardOutput.ReadToEndAsync();
             var errori = processo.StandardError.ReadToEndAsync();
-            if (!processo.WaitForExit(60000))
+            const int limite = 60000;
+            var tempo = Stopwatch.StartNew();
+            while (_piccoMemoria.HasValue && tempo.ElapsedMilliseconds < limite && !processo.WaitForExit(100))
+            {
+                try
+                {
+                    processo.Refresh();
+                    _piccoMemoria = Math.Max(_piccoMemoria.Value, processo.PeakWorkingSet64);
+                }
+                catch (InvalidOperationException) when (processo.HasExited) { break; }
+            }
+            if (!processo.WaitForExit((int)Math.Max(0, limite - tempo.ElapsedMilliseconds)))
             {
                 processo.Kill();
                 processo.WaitForExit();

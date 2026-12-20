@@ -35,7 +35,7 @@ namespace ETL.TariUtentiSepi.Tests
                 yield return ($"P1.02 {avvio}, errori di lettura, rilascio e log", p =>
                 {
                     p.CreaLotti();
-                    p.Db.Lettura = () => throw new UnauthorizedAccessException(Riservato);
+                    p.Lettura = () => throw new UnauthorizedAccessException(Riservato);
                     p.Db.Rilascio = () => { p.BloccaLog(); RilascioFallito(); };
                     p.Verifica(1, lettura + " rilascio", "UnauthorizedAccessException", avvio, logAtteso: false);
                     Richiede(p, "secondario=RilascioDatabase", "secondario=Log", "recupero=Correggere",

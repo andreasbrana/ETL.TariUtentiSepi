@@ -27,11 +27,13 @@ namespace ETL.TariUtentiSepi.Tests
                 File.SetLastWriteTimeUtc(p.FileLotto, DateTime.UtcNow.AddMinutes(-5));
             }
 
-            static Utenze Lettore(Prova p, Esecuzione traccia)
+            static LottoValidato Leggi(Prova p, Esecuzione traccia)
             {
                 p.Db.Configurazione = new Configurazione(p.Ini);
                 VerificaCondizione(p.Db.Configurazione.Legge(out _), "configurazione di prova respinta");
-                return new Utenze(p.Db, Ultimo, traccia);
+                traccia.Seleziona(Ultimo, Path.GetFileName(p.FileLotto));
+                return new SorgenteSepi(p.Db.Configurazione, traccia).Acquisisci(Ultimo,
+                    lettore => TrasformatoreSepi.Leggi(lettore, ';', true, traccia));
             }
 
             static void Rifiuta(Prova p, string errore)
@@ -40,6 +42,37 @@ namespace ETL.TariUtentiSepi.Tests
                 VerificaCondizione(p.Output.Contains("categoria=IntegritaSorgente") &&
                     !p.Output.Contains("inizio scrittura") && p.Output.Contains(" caricate=0 "), "caricamento non bloccato");
             }
+
+            static void DeveRifiutare(Action azione)
+            {
+                try { azione(); }
+                catch (ErroreProcedura) { return; }
+                throw new Exception("lotto non valido accettato");
+            }
+
+            yield return ("P2.02 - Lotto vincolato a tentativo e singola pubblicazione", p =>
+            {
+                Prepara(p);
+                File.WriteAllText(p.FileLotto + ".manifest", Manifest(Ultimo, File.ReadAllBytes(p.FileLotto), 3));
+                Esecuzione traccia = new();
+                LottoValidato lotto = Leggi(p, traccia);
+                Esecuzione altro = new();
+                altro.Seleziona(Ultimo, "test_20261217_sepi.csv");
+                DeveRifiutare(() => lotto.IniziaPubblicazione(altro));
+                lotto.IniziaPubblicazione(traccia);
+                DeveRifiutare(() => lotto.IniziaPubblicazione(traccia));
+            });
+            yield return ("P2.02 - Un secondo manifest errato invalida il lotto precedente", p =>
+            {
+                Prepara(p);
+                File.WriteAllText(p.FileLotto + ".manifest", Manifest(Ultimo, File.ReadAllBytes(p.FileLotto), 3));
+                Esecuzione traccia = new();
+                LottoValidato primo = Leggi(p, traccia);
+                File.WriteAllText(p.FileLotto + ".manifest", Manifest(Ultimo, File.ReadAllBytes(p.FileLotto), 4));
+                DeveRifiutare(() => Leggi(p, traccia));
+                using var sql = new PubblicatoreSql(p.Db.Configurazione.Accesso, null, traccia);
+                DeveRifiutare(() => sql.Pubblica(primo));
+            });
 
             foreach (var caso in new (string Nome, string Opzioni)[]
             {
@@ -78,7 +111,7 @@ namespace ETL.TariUtentiSepi.Tests
                 {
                     ConsegnaTesto(p, Csv("A", 3));
                     Esecuzione traccia = new();
-                    Lettore(p, traccia).OttieneDati();
+                    Leggi(p, traccia);
                     VerificaCondizione(traccia.ConManifest == !transitoria && traccia.Validate == 3,
                         "controllo della consegna .txt inatteso");
                 });
@@ -106,7 +139,7 @@ namespace ETL.TariUtentiSepi.Tests
                 File.WriteAllText(p.FileLotto + ".manifest", Manifest(Ultimo, File.ReadAllBytes(p.FileLotto), 500)
                     .Replace("\n", "\r\n"));
                 Esecuzione traccia = new();
-                Lettore(p, traccia).OttieneDati();
+                Leggi(p, traccia);
                 VerificaCondizione(traccia.ConManifest == true && traccia.Validate == 500, "conteggio UTF-8 inatteso");
             });
             yield return ("Windows-1252 e SHA-256 esadecimale minuscolo", p =>
@@ -117,7 +150,7 @@ namespace ETL.TariUtentiSepi.Tests
                 string file = p.FileLotto + ".manifest";
                 File.WriteAllText(file, File.ReadAllText(file).TrimEnd().ToLowerInvariant().Replace("sepi1", "SEPI1"));
                 Esecuzione traccia = new();
-                Lettore(p, traccia).OttieneDati();
+                Leggi(p, traccia);
                 VerificaCondizione(traccia.ConManifest == true && traccia.Validate == 2, "conteggio Windows-1252 inatteso");
             });
             yield return ("CSV troncato dopo 95 record su 100", p =>
@@ -131,10 +164,7 @@ namespace ETL.TariUtentiSepi.Tests
                 Prepara(p, record: 95);
                 File.WriteAllText(p.FileLotto + ".manifest", Manifest(Ultimo, File.ReadAllBytes(p.FileLotto), 100));
                 Rifiuta(p, "attesi=100, validati=95");
-                Utenze utenze = Lettore(p, new Esecuzione());
-                try { utenze.OttieneDati(); }
-                catch (ErroreProcedura) { }
-                try { utenze.SovrascriveDati(); }
+                try { Leggi(p, new Esecuzione()); }
                 catch (ErroreProcedura) { return; }
                 throw new Exception("dati parziali riutilizzati");
             });
@@ -169,7 +199,7 @@ namespace ETL.TariUtentiSepi.Tests
             {
                 Prepara(p, solo);
                 Esecuzione traccia = new();
-                Lettore(p, traccia).OttieneDati();
+                Leggi(p, traccia);
                 VerificaCondizione(traccia.ConManifest == false && traccia.Validate == 3 &&
                     p.Db.Configurazione.StabilitaSoloCsvSecondi == 60, "modalità transitoria inattesa");
             });
@@ -189,7 +219,7 @@ namespace ETL.TariUtentiSepi.Tests
                 Prepara(p, solo);
                 File.WriteAllText(p.FileLotto + ".manifest", Manifest(Ultimo, File.ReadAllBytes(p.FileLotto), 3));
                 Esecuzione traccia = new();
-                Lettore(p, traccia).OttieneDati();
+                Leggi(p, traccia);
                 VerificaCondizione(traccia.ConManifest == true, "manifest ignorato");
             });
         }

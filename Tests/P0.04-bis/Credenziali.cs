@@ -29,14 +29,14 @@ namespace ETL.TariUtentiSepi.Tests
                 VerificaCertificato(sql, windows);
                 Carica("P1.05 - SQL dopo il ripristino della fiducia TLS", "20260703", "C", 3, 3);
 
-                VerificaDiniego(_db.Utente, "INSERT", RegistroSql, "20260704", "D",
+                VerificaDiniego(_db.Utente, "tari_utenti_sepi.RegistraLotto", "20260704", "D",
                     "aggiornamento registro fallito (errore SQL 229)");
                 Carica("P1.05 - SQL con il solo ruolo dopo il rollback", "20260704", "D", 3, 4);
 
                 File.WriteAllText(Ini, windows);
                 VerificaIdentita(login, integrata: true);
                 Carica("P1.05 - Autenticazione Windows con il solo ruolo ETL", "20260705", "E", 3, 5);
-                VerificaDiniego(login, "EXECUTE", "tari_utenti_sepi.PreparaCaricamento", "20260706", "F",
+                VerificaDiniego(login, "tari_utenti_sepi.PreparaCaricamento", "20260706", "F",
                     "preparazione del caricamento fallita (errore SQL 229)");
                 Carica("P1.05 - Windows dopo il ripristino di EXECUTE", "20260706", "F", 3, 6);
                 VerificaInvarianza("P1.05 - Duplicato dopo il ripristino", "20260706", Csv("F", 3),
@@ -139,19 +139,19 @@ namespace ETL.TariUtentiSepi.Tests
                 riepilogo: "categoria=Connessione lette=0 validate=0 caricate=0 scartate=0", correggere: true);
         }
 
-        private void VerificaDiniego(string login, string permesso, string oggetto, string lotto,
+        private void VerificaDiniego(string login, string oggetto, string lotto,
             string prefisso, string motivo)
         {
-            _db.Esegue($"DENY {permesso} ON {oggetto} TO [{login}]");
+            _db.Esegue($"DENY EXECUTE ON {oggetto} TO [{login}]");
             try
             {
-                VerificaInvarianza("P1.05 - Diniego di " + permesso, lotto, Csv(prefisso, 3), motivo,
+                VerificaInvarianza("P1.05 - Diniego di EXECUTE su " + oggetto, lotto, Csv(prefisso, 3), motivo,
                     riepilogo: "categoria=Autorizzazione lette=3 validate=3 caricate=0 scartate=0", correggere: true);
             }
             finally
             {
                 // Il solo REVOKE del DENY fa tornare effettivo il permesso del ruolo.
-                _db.Esegue($"REVOKE {permesso} ON {oggetto} FROM [{login}]");
+                _db.Esegue($"REVOKE EXECUTE ON {oggetto} FROM [{login}]");
             }
             VerificaRilascio();
         }

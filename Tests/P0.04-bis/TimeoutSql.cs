@@ -149,6 +149,7 @@ namespace ETL.TariUtentiSepi.Tests
                 lotti++;
                 Carica($"Prepara snapshot da {righe} righe", "2026110" + lotti, "M", righe, lotti, perMisura: true);
                 lotti++;
+                _piccoMemoria = 0;
                 Carica($"Misura sostituzione di {righe} righe", "2026110" + lotti, "N", righe, lotti, perMisura: true);
                 string finale = UltimoEvento(LeggeLog());
                 var tempi = Regex.Match(finale, @"preparazione_ms=\d+ copia_ms=\d+");
@@ -158,7 +159,8 @@ namespace ETL.TariUtentiSepi.Tests
                 long byteCsv = new FileInfo(Directory.GetFiles(_cartella, "*.csv")[0]).Length;
                 if (byteCsv / righe != 220)
                     throw new InvalidDataException("Dimensione media delle righe di prova inattesa.");
-                Console.WriteLine($"[P1.01] {_argomenti} righe={righe} {tempi.Value} {totale.Value} byte={byteCsv}");
+                Console.WriteLine($"[P1.01] {_argomenti} righe={righe} {tempi.Value} {totale.Value} byte={byteCsv} picco_bytes={_piccoMemoria}");
+                _piccoMemoria = null;
             }
         }
     }

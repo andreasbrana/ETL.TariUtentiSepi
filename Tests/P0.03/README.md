@@ -1,7 +1,7 @@
 # Test di regressione P0.03 e P0.03-bis
 
-Programma console di collaudo con sorgenti applicativi collegati, senza pacchetti NuGet aggiuntivi.
-Utilizza esclusivamente dati sintetici in memoria, non legge INI operativi e non apre connessioni SQL.
+Programma console di collaudo con riferimento al progetto applicativo e accesso ai componenti interni tramite `InternalsVisibleTo`, senza pacchetti NuGet aggiuntivi.
+P2.02 verifica direttamente il risultato di `TrasformatoreSepi` con un lettore in sola lettura e il rifiuto delle righe di un tentativo invalidato. Utilizza esclusivamente dati sintetici in memoria, non legge INI operativi e non apre connessioni SQL.
 
 Da Developer Command Prompt di Visual Studio 2022 v17.14, nella radice del repository:
 

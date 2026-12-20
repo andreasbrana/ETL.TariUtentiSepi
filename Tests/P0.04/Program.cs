@@ -14,53 +14,37 @@ namespace ETL.TariUtentiSepi.Tests
         private const string Riservato = "VALORE_SINTETICO_DA_NON_REGISTRARE";
         private const string Ultimo = "20261217";
 
-        // Le due interfacce permettono di verificare anche le fasi NON raggiunte.
-        private sealed class Scenario : IDatabase, IUtenze
+        private sealed class SessioneSimulata : ISessionePubblicazione
         {
-            public Configurazione Configurazione { get; set; }
-            public SqlConnection Connessione => throw new Exception("Accesso SQL inatteso");
+            public IConfigurazione Configurazione;
+            public Esecuzione Tentativo;
             public readonly List<string> Passi = new();
             public bool Disponibile = true;
             public bool Acquisito;
             public Action VerificaRegistro;
-            public Action Lettura;
             public Action Scrittura;
             public Action Rilascio;
-            private Esecuzione _esecuzione;
 
-            public bool Connette(out string errore)
+            public void Apri()
             {
                 Passi.Add("connessione");
-                errore = Disponibile ? null : "database non disponibile";
-                return Disponibile;
+                if (!Disponibile)
+                    throw new ErroreProcedura("database non disponibile");
             }
 
-            public bool LottoGiaAcquisito(string lotto)
+            public bool GiaAcquisito(string lotto)
             {
                 Passi.Add("registro-" + lotto);
                 VerificaRegistro?.Invoke();
                 return Acquisito;
             }
 
-            public IUtenze CreaUtenze(string lotto, Esecuzione esecuzione)
-            {
-                _esecuzione = esecuzione;
-                Passi.Add("utenze-" + lotto);
-                return this;
-            }
-
-            public void OttieneDati()
-            {
-                Passi.Add("lettura");
-                Lettura?.Invoke();
-                _esecuzione.Lette = _esecuzione.Validate = 3;
-            }
-
-            public (EsitoImportazione Esito, int Cardinalita) SovrascriveDati()
+            public (EsitoImportazione Esito, int Cardinalita) Pubblica(LottoValidato lotto)
             {
                 Passi.Add("scrittura");
+                lotto.IniziaPubblicazione(Tentativo);
                 Scrittura?.Invoke();
-                return Acquisito ? (EsitoImportazione.GiaAcquisito, 0) : (EsitoImportazione.Importato, 3);
+                return Acquisito ? (EsitoImportazione.GiaAcquisito, 0) : (EsitoImportazione.Importato, lotto.Conteggio);
             }
 
             public void Dispose()
@@ -68,15 +52,41 @@ namespace ETL.TariUtentiSepi.Tests
                 Passi.Add("rilascio");
                 Rilascio?.Invoke();
             }
+        }
 
-            public void Disconnette() => throw new NotSupportedException();
-            public bool VerificaConnessione() => throw new NotSupportedException();
+        private sealed class SorgenteSimulata : ISorgenteSepi
+        {
+            private readonly SorgenteSepi _cartella;
+            private readonly Esecuzione _tentativo;
+            private readonly List<string> _passi;
+            private readonly Action _lettura;
+
+            public SorgenteSimulata(IOpzioniSorgente opzioni, Esecuzione tentativo, List<string> passi, Action lettura)
+            {
+                _cartella = new SorgenteSepi(opzioni, tentativo);
+                _tentativo = tentativo;
+                _passi = passi;
+                _lettura = lettura;
+            }
+
+            public string Seleziona(out string nomeFile) => _cartella.Seleziona(out nomeFile);
+
+            public LottoValidato Acquisisci(string lotto, Func<TextReader, RigheTrasformate> trasforma)
+            {
+                _passi.Add("utenze-" + lotto);
+                _passi.Add("lettura");
+                _tentativo.IniziaLettura();
+                _lettura?.Invoke();
+                using var lettore = new StringReader(FlussoSintetico.Csv("A", 3).Replace(";\n", "\n"));
+                return new LottoValidato(lotto, trasforma(lettore), () => { });
+            }
         }
 
         private sealed class Prova : IDisposable
         {
             private readonly string _cartella = Path.Combine(Path.GetTempPath(), "P004-" + Guid.NewGuid().ToString("N"));
-            public readonly Scenario Db = new();
+            public readonly SessioneSimulata Db = new();
+            public Action Lettura;
             public string Ini => Path.Combine(_cartella, "prova.ini");
             public string Log => Path.Combine(_cartella, "prova.log");
             public string Flussi => Path.Combine(_cartella, "csv");
@@ -138,8 +148,12 @@ autenticazione=windows");
                     Console.SetOut(console);
                     Console.SetError(diagnostica);
                     codice = Applicazione.Esegue(argomenti.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries),
-                        () => Db, (database, lotto, esecuzione) => parserReale
-                            ? new Utenze(database, lotto, esecuzione) : Db.CreaUtenze(lotto, esecuzione), Ini);
+                        (c, e) =>
+                        {
+                            Db.Configurazione = c;
+                            Db.Tentativo = e;
+                            return Db;
+                        }, Ini, parserReale ? null : (opzioni, e) => new SorgenteSimulata(opzioni, e, Db.Passi, Lettura));
                 }
                 finally
                 {
@@ -357,7 +371,7 @@ autenticazione=windows");
                 ("Lotto acquisito da un altro processo durante la lettura", p =>
                 {
                     p.CreaLotti();
-                    p.Db.Lettura = () => p.Db.Acquisito = true;
+                    p.Lettura = () => p.Db.Acquisito = true;
                     p.Verifica(0, scrittura, "lotto già acquisito, nessuna modifica", "-a -p");
                     VerificaCondizione(p.Output.Contains("lette=3 validate=3 caricate=0 scartate=0"), "duplicato contato come caricato");
                 }),
@@ -372,8 +386,8 @@ autenticazione=windows");
                     p.CreaLotti();
                     p.Db.VerificaRegistro = () =>
                     {
-                        using Database db = new() { Configurazione = p.Db.Configurazione };
-                        db.LottoGiaAcquisito(Ultimo);
+                        using PubblicatoreSql db = new(p.Db.Configurazione.Accesso, null, p.Db.Tentativo);
+                        db.GiaAcquisito(Ultimo);
                     };
                     p.Verifica(1, registro + " rilascio", "InvalidOperationException");
                 }),
@@ -392,32 +406,32 @@ autenticazione=windows");
                 ("Errore di lettura, nessuna scrittura", p =>
                 {
                     p.CreaLotti();
-                    p.Db.Lettura = () => throw new IOException(Riservato);
+                    p.Lettura = () => throw new IOException(Riservato);
                     p.Verifica(1, lettura + " rilascio", "IOException", "-a -p");
                 }),
                 ("Riduzione di cardinalità oltre soglia", p =>
                 {
                     p.CreaLotti();
-                    p.Db.Scrittura = () => Utenze.VerificaRiduzioneCardinalita(80, 100, 10m);
+                    p.Db.Scrittura = () => RegolePubblicazione.VerificaRiduzioneCardinalita(80, 100, 10m);
                     p.Verifica(1, scrittura, "riduzione di cardinalità");
                 }),
                 ("Prima acquisizione interrotta con tabelle vuote", p =>
-                    Esito(Utenze.ValutaPubblicazione(tentativo, 0, (null, null), (false, null, null)),
+                    Esito(RegolePubblicazione.ValutaPubblicazione(tentativo, 0, (null, null), (false, null, null)),
                         "ripetizione consentita", 0, Recupero.Riprovare)),
                 ("Storico assente con dati presenti dopo la riconnessione", p =>
-                    Esito(Utenze.ValutaPubblicazione(tentativo, 1, (null, null), (false, null, null)),
+                    Esito(RegolePubblicazione.ValutaPubblicazione(tentativo, 1, (null, null), (false, null, null)),
                         "esito incerto")),
                 ("Lotto presente con identificativo nullo", p =>
-                    Esito(Utenze.ValutaPubblicazione(tentativo, 3, (Ultimo, 3), (true, null, 3)),
+                    Esito(RegolePubblicazione.ValutaPubblicazione(tentativo, 3, (Ultimo, 3), (true, null, 3)),
                         "esito incerto")),
                 ("Cardinalità nel registro diversa dal tentativo", p =>
-                    Esito(Utenze.ValutaPubblicazione(tentativo, 2, (Ultimo, 2), (true, tentativo.Id, 2)),
+                    Esito(RegolePubblicazione.ValutaPubblicazione(tentativo, 2, (Ultimo, 2), (true, tentativo.Id, 2)),
                         "esito incerto")),
                 ("Lotto confermato seguito da uno snapshot più recente", p =>
-                    Esito(Utenze.ValutaPubblicazione(tentativo, 5, ("20261218", 5), (true, tentativo.Id, 3)),
+                    Esito(RegolePubblicazione.ValutaPubblicazione(tentativo, 5, ("20261218", 5), (true, tentativo.Id, 3)),
                         "snapshot già superato, non ripetere", 3, Recupero.NonRipetere)),
                 ("Lotto assente con snapshot più recente", p =>
-                    Esito(Utenze.ValutaPubblicazione(tentativo, 5, ("20261218", 5), (false, null, null)),
+                    Esito(RegolePubblicazione.ValutaPubblicazione(tentativo, 5, ("20261218", 5), (false, null, null)),
                         "superato da un lotto successivo, non ripetere", 0, Recupero.NonRipetere)),
                 ("Errore di scrittura o commit", p =>
                 {
@@ -435,7 +449,7 @@ autenticazione=windows");
                 ("Log non più scrivibile prima del caricamento", p =>
                 {
                     p.CreaLotti();
-                    p.Db.Lettura = p.BloccaLog;
+                    p.Lettura = p.BloccaLog;
                     p.Verifica(1, lettura + " rilascio", "scrittura del file di log", logAtteso: false);
                 }),
                 ("Log non più scrivibile dopo il commit", p =>

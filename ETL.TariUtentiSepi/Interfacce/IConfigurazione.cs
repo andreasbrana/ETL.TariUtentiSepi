@@ -2,22 +2,8 @@
 
 namespace ETL.TariUtentiSepi.Classi
 {
-    /// <summary>
-    /// Definisce il contratto per la gestione
-    /// della configurazione applicativa.
-    /// </summary>
-    internal interface IConfigurazione
+    internal interface IOpzioniSorgente
     {
-        /// <summary>
-        /// Nome del file di configurazione.
-        /// </summary>
-        string NomeFileConfigurazione { get; }
-
-        /// <summary>
-        /// Nome del file di log.
-        /// </summary>
-        string NomeFileLog { get; }
-
         /// <summary>
         /// Percorso contenente i file di aggiornamento.
         /// </summary>
@@ -53,13 +39,30 @@ namespace ETL.TariUtentiSepi.Classi
         /// </summary>
         bool SeparatoreTerminaleCsv { get; }
 
+        /// <summary>Età minima del CSV senza manifest. Null richiede il manifest.</summary>
+        int? StabilitaSoloCsvSecondi { get; }
+    }
+
+    /// <summary>
+    /// Definisce il contratto per la gestione
+    /// della configurazione applicativa.
+    /// </summary>
+    internal interface IConfigurazione : IOpzioniSorgente
+    {
+        /// <summary>
+        /// Nome del file di configurazione.
+        /// </summary>
+        string NomeFileConfigurazione { get; }
+
+        /// <summary>
+        /// Nome del file di log.
+        /// </summary>
+        string NomeFileLog { get; }
+
         /// <summary>
         /// Riduzione massima percentuale della cardinalità; null disabilita il confronto.
         /// </summary>
         decimal? RiduzioneMassimaCardinalitaPercentuale { get; }
-
-        /// <summary>Età minima del CSV senza manifest. Null richiede il manifest.</summary>
-        int? StabilitaSoloCsvSecondi { get; }
 
         /// <summary>
         /// Schema TARI.

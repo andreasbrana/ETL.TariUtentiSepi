@@ -43,22 +43,29 @@
     <Reference Include="System.Data" />
     <Reference Include="System.Security" />
     <Reference Include="System.Xml" />
+    <Reference Include="System.Web" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="Classi\Aggiornamenti.cs" />
     <Compile Include="Classi\AccessoDatabase.cs" />
     <Compile Include="Classi\Configurazione.cs" />
-    <Compile Include="Classi\Database.cs" />
     <Compile Include="Classi\Eccezioni.cs" />
     <Compile Include="Classi\Esecuzione.cs" />
     <Compile Include="Classi\Log.cs" />
     <Compile Include="Classi\ManifestCsv.cs" />
-    <Compile Include="Classi\Utenze.cs" />
-    <Compile Include="Classi\Utenze.Commit.cs" />
     <Compile Include="Classi\Utilità.cs" />
     <Compile Include="Interfacce\IConfigurazione.cs" />
-    <Compile Include="Interfacce\IDatabase.cs" />
-    <Compile Include="Interfacce\IUtenze.cs" />
+    <Compile Include="Classi\DecodificaCsv.cs" />
+    <Compile Include="Classi\SorgenteSepi.cs" />
+    <Compile Include="Classi\TrasformatoreSepi.cs" />
+    <Compile Include="Classi\LottoValidato.cs" />
+    <Compile Include="Classi\ImportaUltimoLotto.cs" />
+    <Compile Include="Classi\RegolePubblicazione.cs" />
+    <Compile Include="Classi\BatchUtenze.cs" />
+    <Compile Include="Classi\ProcedureSql.cs" />
+    <Compile Include="Classi\PubblicatoreSql.cs" />
+    <Compile Include="Classi\VerificaCommitSql.cs" />
+    <Compile Include="Classi\ErroreSql.cs" />
+    <Compile Include="Interfacce\ContrattiEtl.cs" />
     <Compile Include="Program.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>

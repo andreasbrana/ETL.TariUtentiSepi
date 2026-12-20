@@ -12,11 +12,11 @@ namespace it.pisa.comune.ambiente.sepi.ImportazioneUtenzeTari
         private static int Main(string[] args)
         {
             Console.OutputEncoding = Encoding.UTF8;
-            return Esegue(args, () => new Database(), (database, lotto, esecuzione) => new Utenze(database, lotto, esecuzione));
+            return Esegue(args, (c, e) => new PubblicatoreSql(c.Accesso, c.RiduzioneMassimaCardinalitaPercentuale, e));
         }
 
-        internal static int Esegue(string[] args, Func<IDatabase> creaDatabase,
-            Func<IDatabase, string, Esecuzione, IUtenze> creaUtenze, string fileConfigurazione = null)
+        internal static int Esegue(string[] args, Func<IConfigurazione, Esecuzione, ISessionePubblicazione> creaSessione,
+            string fileConfigurazione = null, Func<IOpzioniSorgente, Esecuzione, ISorgenteSepi> creaSorgente = null)
         {
             Log.VisualizzaIntestazione();
             string argomenti = string.Join(" ", args).Trim();
@@ -26,8 +26,8 @@ namespace it.pisa.comune.ambiente.sepi.ImportazioneUtenzeTari
                 return SUCCESSO;
             }
 
-            Log log = new(argomenti == "-a -p");
-            Esecuzione esecuzione = log.Esecuzione;
+            Esecuzione esecuzione = new();
+            Log log = new(argomenti == "-a -p", esecuzione);
             if (argomenti != "-a" && argomenti != "-a -p")
             {
                 log.SegnalaFallimento(argomenti.Length == 0 ? "Parametri non inseriti." : "Parametri non corretti.",
@@ -51,22 +51,23 @@ namespace it.pisa.comune.ambiente.sepi.ImportazioneUtenzeTari
                 int cardinalita;
                 log.Registra("verifica database");
                 esecuzione.Fase = Fase.Connessione;
-                IDatabase database = creaDatabase();
+                ISessionePubblicazione sessione = creaSessione(configurazione, esecuzione);
                 try
                 {
-                    database.Configurazione = configurazione;
-                    if (!database.Connette(out errore))
-                        throw new ErroreProcedura(errore);
-
+                    sessione.Apri();
                     log.Registra("database disponibile");
-                    Aggiornamenti aggiornamenti = new(database, log, creaUtenze);
-                    (esito, lotto, cardinalita) = aggiornamenti.Importa();
+                    var sorgente = creaSorgente == null
+                        ? new SorgenteSepi(configurazione, esecuzione)
+                        : creaSorgente(configurazione, esecuzione);
+                    ImportaUltimoLotto importazione = new(sessione, sorgente, log, esecuzione);
+                    (esito, lotto, cardinalita) = importazione.Esegui(
+                        configurazione.SeparatoreCsv[0], configurazione.SeparatoreTerminaleCsv);
                     esecuzione.Caricate = cardinalita;
                     esecuzione.RecuperoLotto = Recupero.NonRipetere;
                 }
                 finally
                 {
-                    esecuzione.Rilascia(database, "RilascioDatabase", erroreInCorso: !esito.HasValue);
+                    esecuzione.Rilascia(sessione, "RilascioDatabase", erroreInCorso: !esito.HasValue);
                 }
 
                 // Segnalare il completamento solo dopo il rilascio del database.

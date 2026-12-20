@@ -20,7 +20,7 @@ Il [workflow](../../.github/workflows/integration-sql2022.yml) è separato dalla
 
 ## Criteri di accettazione
 
-I 12 scenari iniziali, i 10 di P0.05, i 9 di P0.05-bis, gli 8 di P0.06, i 2 di P0.07, i 15 di P0.08, i 17 di P0.09, i 13 di P0.09-bis, i 15 di P1.01, i 4 di P1.01-bis, i 5 di P1.02, i 21 di P1.03, i 16 di P1.04 e i 14 di P1.05 si eseguono sia con `-a` sia con `-a -p`. Sono richiesti **322 esiti conformi**. Ogni processo esterno ha 60 secondi per terminare. Il collaudo controlla l'indicatore di lancio, il messaggio atteso nel log e un unico esito finale coerente per processo in console e nel log.
+I 12 scenari iniziali, i 10 di P0.05, i 9 di P0.05-bis, gli 8 di P0.06, i 2 di P0.07, i 15 di P0.08, i 17 di P0.09, i 13 di P0.09-bis, i 15 di P1.01, i 4 di P1.01-bis, i 5 di P1.02, i 21 di P1.03, i 16 di P1.04, i 14 di P1.05 e gli 8 di P2.02 si eseguono sia con `-a` sia con `-a -p`. Sono richiesti **338 esiti conformi**. Ogni processo esterno ha 60 secondi per terminare. Il collaudo controlla l'indicatore di lancio, il messaggio atteso nel log e un unico esito finale coerente per processo in console e nel log.
 
 | Prova | Codice ETL | Riscontro SQL |
 |---|---:|---|
@@ -32,9 +32,9 @@ I 12 scenari iniziali, i 10 di P0.05, i 9 di P0.05-bis, gli 8 di P0.06, i 2 di P
 | Sola intestazione | 1 | Nessuna modifica |
 | Riga errata dopo una valida | 1 | Nessuna acquisizione parziale |
 | Riduzione da tre a due utenti | 1 | Soglia superata, nessuna modifica |
-| Lettura del registro negata | 1 | Errore SQL 229, nessuna modifica |
-| Duplicato con indice univoco di prova | 1 | Fallimento di `SqlBulkCopy` dopo la cancellazione e ripristino dello snapshot |
-| Inserimento nel registro negato | 1 | Fallimento dopo la copia e ripristino dello snapshot |
+| Esecuzione di `GiaAcquisito` negata | 1 | Errore SQL 229, nessuna modifica |
+| Duplicato con indice univoco di prova | 1 | Fallimento di `InserisciUtenze` dopo la cancellazione e ripristino dello snapshot |
+| Esecuzione di `RegistraLotto` negata | 1 | Fallimento dopo la copia e ripristino dello snapshot |
 | Nuovo tentativo dello stesso lotto dopo il ripristino dei permessi | 0 | Tre utenti del terzo lotto e una sola registrazione aggiuntiva |
 
 Per il lotto già acquisito e per ogni errore precedente al commit, la suite confronta tutte le colonne delle righe di `UTENTI` e `UTENTI_AGGIORNAMENTI` prima e dopo l'esecuzione, inclusi ID, valori nulli e date. Per le acquisizioni verifica codici soggetto, testo Windows-1252 con accenti e apostrofi, valori tipizzati di NCF, superficie e date di occupazione, numero di utenti e registrazione del lotto con cardinalità e data.
@@ -54,7 +54,7 @@ Le [prove aggiuntive](ConcorrenzaERiconciliazione.cs) iniziano con tre lotti reg
 | Riga di `UTENTI` eliminata durante la registrazione | 1 | Due righe SQL contro tre validate, rollback |
 | Riprova dopo la rimozione delle anomalie | 0 | Un solo nuovo lotto con tre righe riconciliate |
 | Due processi sullo stesso lotto | 0 e 0 | Un solo caricamento, un duplicato e un'unica nuova registrazione |
-| Due processi su date diverse | 0 e 1 oppure 0 e 0 | Prevale lo snapshot più recente, con 10.001 righe distribuite in due batch di `SqlBulkCopy` |
+| Due processi su date diverse | 0 e 1 oppure 0 e 0 | Prevale lo snapshot più recente, con 10.001 righe distribuite in due batch di `InserisciUtenze` |
 
 Le quattro anomalie di riconciliazione sono provocate da trigger temporanei nel database di prova, con la soglia percentuale disattivata. Il collaudo ripristina la configurazione prima del nuovo tentativo.
 
@@ -89,13 +89,13 @@ Le [prove di sicurezza](Sicurezza.cs) verificano entrambi i metodi di autenticaz
 | File DPAPI assente | Codice 1 e tabelle invariate |
 | File DPAPI corrotto | Codice 1 senza ripiego su Windows |
 | Connessione Windows | Il server conferma l'autenticazione integrata |
-| Login SQL | Verifica del ruolo ETL e dei privilegi effettivi sulle tabelle e sulla procedura |
+| Login SQL | Verifica del ruolo ETL e dei privilegi effettivi sullo schema e sulle tabelle |
 | Cancellazione diretta | Errore SQL 229 |
 | Preparazione senza transazione | Errore SQL 51003 |
 | Preparazione senza blocco esclusivo | Errore SQL 51004 |
 | Permesso di esecuzione revocato temporaneamente | Codice 1 con errore SQL 229, nessuna modifica |
 
-Il workflow esegue due volte lo script della procedura e del ruolo per verificarne la ripetibilità. Il segreto di prova contiene anche separatori e caratteri non ASCII. La [build Windows](../../.github/workflows/build-net48.yml) verifica separatamente lo [script PowerShell di protezione](VerificaProtezione.ps1) con DPAPI e il rifiuto di sovrascrivere un file esistente.
+Il workflow esegue due volte lo script delle procedure e del ruolo. Fra le esecuzioni riproduce le concessioni di alpha.7 e verifica infine che resti solo `EXECUTE` sullo schema. Il segreto di prova contiene anche separatori e caratteri non ASCII. La [build Windows](../../.github/workflows/build-net48.yml) verifica separatamente lo [script PowerShell di protezione](VerificaProtezione.ps1) con DPAPI e il rifiuto di sovrascrivere un file esistente.
 
 ## P0.07 – Logging e tracciabilità delle esecuzioni
 
@@ -126,7 +126,7 @@ Per ogni rifiuto si confrontano interamente le due tabelle e si verifica il codi
 
 ## P0.09 – Vincoli di UTENTI
 
-Le [prove SQL dirette](TipiUtenze.cs) usano il login ETL e verificano i vincoli indipendentemente dal parser.
+Le [prove SQL dirette](TipiUtenze.cs) usano la connessione amministrativa del database effimero e verificano i vincoli indipendentemente dal parser.
 
 | Prova | Risultato atteso |
 |---|---|
@@ -242,7 +242,7 @@ Le [14 prove per modalità](Credenziali.cs) usano un database dedicato e un [acc
 | 1 | Login SQL prima del rinnovo | Snapshot iniziale di tre righe |
 | 4 | Rotazione della password e passaggio al nuovo profilo | Vecchio file rifiutato dal server, file nuovo indecifrabile dal runner e inaccessibile sotto blocco esclusivo. Lo stesso lotto passa con profilo e file corretti. |
 | 3 | Certificato temporaneamente escluso dalle radici attendibili della VM | Rifiuto TLS con autenticazione SQL e integrata. Ripristinata la fiducia, il login SQL pubblica il lotto. |
-| 2 | Diniego di `INSERT` sul registro al login SQL | Errore 229 dopo la copia, rollback e nuovo tentativo riuscito |
+| 2 | Diniego di `EXECUTE` su `RegistraLotto` al login SQL | Errore 229 dopo la copia, rollback e nuovo tentativo riuscito |
 | 1 | Autenticazione Windows | Pubblicazione con l’account locale standard e verifica del metodo integrato |
 | 3 | Diniego di `EXECUTE` sulla preparazione all’utente Windows | Errore 229, nuovo tentativo riuscito e duplicato senza scritture |
 
@@ -258,3 +258,18 @@ Un trigger temporaneo sul registro verifica `ORIGINAL_LOGIN()`, `CONNECTIONPROPE
 - Il programma genera CSV sintetici, file DPAPI, INI e log in una cartella temporanea. Al termine rimuove i file, i login, il database e l’account temporaneo di P1.05. Il workflow non pubblica artefatti e GitHub elimina la macchina virtuale.
 
 La suite automatica usa un’istanza locale e dati sintetici. Il successo del collaudo operativo è stato confermato separatamente per la [Fase 1](../../ROADMAP.md#punto-di-partenza) e la [Fase 2](../P1.06/README.md#decisione-di-chiusura).
+
+## P2.02 – Separazione delle fasi ETL
+
+Si aggiungono otto casi per modalità. I controlli delle tabelle usano una sessione amministrativa separata. Il processo ETL può solo eseguire procedure sullo schema.
+
+| Prove | Scenario | Riscontro |
+|---:|---|---|
+| 2 | [Accesso diretto](Sicurezza.cs) alle due tabelle | SQL 229 per ogni `SELECT`, `INSERT`, `UPDATE` e `DELETE` |
+| 1 | [Copia e registrazione](Sicurezza.cs) fuori transazione o senza blocco | SQL 51003 e 51004 |
+| 1 | [Parametro di copia](Sicurezza.cs) con oggetto, array vuoto o 10.001 righe | SQL 51011 prima dell’inserimento |
+| 1 | [Esecuzione di `InserisciUtenze` negata](Program.cs) | SQL 229 dopo la preparazione, snapshot e registro invariati |
+| 2 | [Installazione con modulo estraneo o ulteriore permesso](PubblicazioneSql.cs) | SQL 51012 e 51013. Verifica delle concessioni dopo il rollback e reinstallazione |
+| 1 | [Confronto dei 30 valori](PubblicazioneSql.cs) | Corrispondenza tra CSV UTF-8 e SQL, inclusi virgolette, barra inversa, tabulazione, Unicode, spazi, zeri, valori tipizzati, testo vuoto e `NULL` |
+
+Per le sostituzioni da 66.820 e 100.000 righe il processo di prova rileva anche `picco_bytes`, massimo osservato di `PeakWorkingSet64` con campionamento ogni 100 ms. È una misura del processo ETL e può escludere l’ultimo intervallo. [Confronto con P1](../../Documentazione/P2.02/README.md#misure-di-carico).

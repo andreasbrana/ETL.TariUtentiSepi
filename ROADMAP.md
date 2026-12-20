@@ -9,7 +9,7 @@ L’obiettivo di P2 è rendere verificabile ogni passaggio dal file SEPi allo sn
 | Ordine | Intervento | Risultato da verificare |
 |---|---|---|
 | [P2.01](Documentazione/P2.01/README.md) | Analisi e progettazione architetturale | Responsabilità e dipendenze documentate. Approvate le tre decisioni architetturali per la separazione delle fasi ETL. |
-| [P2.02](Documentazione/P2.01/Transizione.md#percorso-per-p202) | Separazione delle fasi ETL | Trasformazione provabile senza database. Il pubblicatore accetta solo un lotto validato. Contratti di P1 invariati. |
+| [P2.02](Documentazione/P2.02/README.md) | Separazione delle fasi ETL | Trasformazione provabile senza database. Il pubblicatore accetta solo un lotto validato. Solo `EXECUTE` sullo schema. Invariati dati, INI ed esiti per lo scheduler. |
 | [P2.03](Documentazione/P2.01/Transizione.md#p203--staging-sql) | Staging SQL | Dati intermedi isolati per tentativo e verificati prima di sostituire lo snapshot. Rollback, trigger e concorrenza collaudati. |
 | [P2.04](Documentazione/P2.01/Transizione.md#p204--registro-delle-esecuzioni) | Registro delle esecuzioni | Identificazione dei tentativi, inclusi duplicati e interruzioni, separata dal registro dei lotti pubblicati. |
 | [P2.05](Documentazione/P2.01/Transizione.md#p205--logging-strutturato) | Logging strutturato | Eventi correlabili per GUID, privi di dati personali e con un solo riepilogo finale per tentativo concluso. |
@@ -27,7 +27,9 @@ L’obiettivo di P2 è rendere verificabile ogni passaggio dal file SEPi allo sn
 
 ### P2.02 – Separazione delle fasi ETL
 
-**In attesa di conferma per l’avvio.** Prima di intervenire sul codice, usare i [riferimenti per il confronto](Documentazione/P2.01/Transizione.md#riferimenti-per-il-confronto) e il [piano di transizione](Documentazione/P2.01/Transizione.md#percorso-per-p202). Le decisioni su staging, persistenza, dati e privilegi saranno valutate nei rispettivi interventi. Il cambio di framework, il formato SDK-style e `Microsoft.Data.SqlClient` restano nella Fase 4 (P3).
+**Avvio autorizzato.** [P2.02](Documentazione/P2.02/README.md) applica le tre decisioni di P2.01 e il nuovo vincolo di sicurezza del servizio. Tutto l’accesso al database passa da procedure con il solo `EXECUTE` sullo schema, compresa la verifica del commit. L’[aggiornamento coordinato](Database/README.md#77-privilegi-di-esecuzione-p202) modifica procedure e permessi del ruolo. Conserva tabelle, formati ed esiti di P1.
+
+Staging, persistenza dei tentativi, logging strutturato, riconciliazione estesa e tipizzazione restano interventi distinti. Il cambio di framework, il formato SDK-style e `Microsoft.Data.SqlClient` restano nella Fase 4 (P3).
 
 ---
 
@@ -67,7 +69,7 @@ Il blocco applicativo impedisce due caricamenti simultanei. Dopo averlo acquisit
 |---|---:|---|
 | Connessione iniziale | 15 s | [AccessoDatabase.cs](https://github.com/andreasbrana/ETL.TariUtentiSepi/blob/v1.1.0-alpha.6/ETL.TariUtentiSepi/Classi/AccessoDatabase.cs#L86-L106) |
 | Blocco applicativo | 10 s | [Utenze.cs](https://github.com/andreasbrana/ETL.TariUtentiSepi/blob/v1.1.0-alpha.6/ETL.TariUtentiSepi/Classi/Utenze.cs#L564-L580), `sp_getapplock` |
-| Comandi SQL ordinari | 30 s, predefiniti da `System.Data.SqlClient` | [Database.cs](https://github.com/andreasbrana/ETL.TariUtentiSepi/blob/v1.1.0-alpha.6/ETL.TariUtentiSepi/Classi/Database.cs#L130-L137) e [Utenze.cs](ETL.TariUtentiSepi/Classi/Utenze.cs) |
+| Comandi SQL ordinari | 30 s, predefiniti da `System.Data.SqlClient` | [Database.cs](https://github.com/andreasbrana/ETL.TariUtentiSepi/blob/v1.1.0-alpha.6/ETL.TariUtentiSepi/Classi/Database.cs#L130-L137) e [Utenze.cs](https://github.com/andreasbrana/ETL.TariUtentiSepi/blob/v1.1.0-alpha.6/ETL.TariUtentiSepi/Classi/Utenze.cs) |
 | Preparazione di `UTENTI` | **Illimitato** | [`CancellaDati`](https://github.com/andreasbrana/ETL.TariUtentiSepi/blob/v1.1.0-alpha.6/ETL.TariUtentiSepi/Classi/Utenze.cs#L77-L86), `CommandTimeout = 0` |
 | Copia massiva | **Illimitato** | [`InserisceDati`](https://github.com/andreasbrana/ETL.TariUtentiSepi/blob/v1.1.0-alpha.6/ETL.TariUtentiSepi/Classi/Utenze.cs#L174-L189), `BulkCopyTimeout = 0` |
 | Riscontro dopo perdita della risposta al commit | 5 s per riconnettersi, 10 s per il blocco, 15 s per la query | [Utenze.Commit.cs](https://github.com/andreasbrana/ETL.TariUtentiSepi/blob/v1.1.0-alpha.6/ETL.TariUtentiSepi/Classi/Utenze.Commit.cs#L42-L60) |
@@ -144,7 +146,7 @@ Estendere le [prove di concorrenza](Tests/P0.04-bis/ConcorrenzaERiconciliazione.
 
 ### P1.05 – Credenziali e privilegi SQL Server
 
-Verificare il rinnovo delle credenziali SQL protette con DPAPI e l’esecuzione con autenticazione Windows. Mantenere TLS con verifica del certificato e il [ruolo ETL dedicato](Database/README.md#77-privilegi-di-esecuzione-p006).
+Verificare il rinnovo delle credenziali SQL protette con DPAPI e l’esecuzione con autenticazione Windows. Mantenere TLS con verifica del certificato e il [ruolo ETL dedicato](https://github.com/andreasbrana/ETL.TariUtentiSepi/blob/v1.1.0-alpha.7/Database/README.md#77-privilegi-di-esecuzione-p006).
 
 **Accettazione.** Provare il profilo Windows errato, il file DPAPI non utilizzabile, il certificato non attendibile e la mancanza di un privilegio necessario. Ogni errore deve impedire la pubblicazione senza ripiego su altre credenziali. Verificare il successivo avvio con l’identità corretta, senza divulgare segreti o ampliare i privilegi. Distinguere le prove sul runner dai controlli sull’account di servizio.
 

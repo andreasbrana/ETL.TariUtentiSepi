@@ -129,10 +129,8 @@ namespace ETL.TariUtentiSepi.Tests
                 throw new InvalidDataException("Configurazione SQL di prova non valida.");
             using (var altra = configurazione.Accesso.ApreConnessione())
             using (var transazione = altra.BeginTransaction())
-            using (var comando = new SqlCommand(Risorsa + @"
-                EXEC @esito = sys.sp_getapplock @Resource = @risorsa, @DbPrincipal = 'public',
-                     @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 0;
-                SELECT @esito;", altra, transazione))
+            using (var comando = new SqlCommand("tari_utenti_sepi.AcquisisciBlocco", altra, transazione)
+                { CommandType = System.Data.CommandType.StoredProcedure })
             {
                 if ((int)comando.ExecuteScalar() != 0)
                     throw new InvalidDataException("Blocco ETL di prova non acquisito.");

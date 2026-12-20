@@ -13,6 +13,7 @@ namespace ETL.TariUtentiSepi.Tests
     {
         public static string Server => $@"lpc:{Environment.MachineName}\SEPITEST";
         private readonly SqlConnection _connessione;
+        internal SqlConnection Amministrazione => _connessione;
         public string Nome { get; } = "Collaudo_" + Guid.NewGuid().ToString("N");
         public string Utente => "etl_" + Nome;
         public string Password { get; }
@@ -86,8 +87,17 @@ namespace ETL.TariUtentiSepi.Tests
                         Esegue(batch);
             }
 
-            // La procedura e il ruolo devono essere aggiornabili senza ricreare le tabelle.
+            // Riproduce le concessioni di alpha.7. Il secondo passaggio deve
+            // sostituirle con il solo EXECUTE sullo schema senza ricreare le tabelle.
+            Esegue(@"REVOKE EXECUTE ON SCHEMA::tari_utenti_sepi FROM etl_tari_caricamento;
+                GRANT SELECT, INSERT ON tari_utenti_sepi.UTENTI TO etl_tari_caricamento;
+                GRANT SELECT, INSERT ON tari_utenti_sepi.UTENTI_AGGIORNAMENTI TO etl_tari_caricamento;
+                GRANT EXECUTE ON tari_utenti_sepi.PreparaCaricamento TO etl_tari_caricamento;");
             Esegue(File.ReadAllText(Path.Combine("Database", "DDL", "CreazioneStoredProcedure.sql")));
+            if ((int)Valore(@"SELECT COUNT(*) FROM sys.database_permissions
+                    WHERE grantee_principal_id = DATABASE_PRINCIPAL_ID('etl_tari_caricamento')
+                    AND class IN (1, 3) AND state IN ('G', 'W')") != 1)
+                throw new InvalidDataException("Concessioni residue al ruolo ETL.");
             Esegue($@"
                 CREATE USER [{Utente}] FOR LOGIN [{Utente}];
                 ALTER ROLE etl_tari_caricamento ADD MEMBER [{Utente}];");
