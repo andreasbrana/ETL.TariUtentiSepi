@@ -174,7 +174,19 @@ namespace ETL.TariUtentiSepi.Tests
                     testo.Contains("FINE AGGIORNAMENTO") || testo.Contains("Rollback non riuscito"))
                     throw new InvalidDataException("Diagnostica commit inattesa. Ultimo evento: " + UltimoEvento(log));
             }
-            return VerificaTraccia(log, console.ToString(), codice);
+            Guid id = VerificaTraccia(log, console.ToString(), codice);
+            string evidenza = caricate switch { "incerto" => "Incerta", "0" => "NonPubblicata", _ => "Confermata" };
+            if (caso == "Riconnessione negata")
+            {
+                ControllaTentativo(id, "codice IS NULL AND fine_utc IS NULL");
+                string scheda = File.ReadAllText(Appoggio(id));
+                VerificaRiservatezza(scheda);
+                if (!scheda.Contains(evidenza) || !scheda.Contains(recupero))
+                    throw new InvalidDataException("P2.04 - Evidenza locale incerta non conservata.");
+            }
+            else
+                ControllaTentativo(id, $"codice = 1 AND categoria = 'Commit' AND recupero = '{recupero}' AND evidenza = '{evidenza}'");
+            return id;
         }
     }
 }

@@ -8,14 +8,16 @@ namespace ETL.TariUtentiSepi.Classi
         private readonly ISorgenteSepi _sorgente;
         private readonly IEventiEsecuzione _log;
         private readonly Esecuzione _esecuzione;
+        private readonly Action _avanzamento;
 
         public ImportaUltimoLotto(ISessionePubblicazione sessione, ISorgenteSepi sorgente,
-            IEventiEsecuzione log, Esecuzione esecuzione)
+            IEventiEsecuzione log, Esecuzione esecuzione, Action avanzamento)
         {
             _sessione = sessione;
             _sorgente = sorgente;
             _log = log;
             _esecuzione = esecuzione;
+            _avanzamento = avanzamento;
         }
 
         public (EsitoImportazione Esito, string Lotto, int Cardinalita) Esegui(char separatore, bool terminale)
@@ -30,6 +32,7 @@ namespace ETL.TariUtentiSepi.Classi
             esecuzione.Seleziona(lotto, nomeFile);
             _log.Registra($"verifica registro aggiornamenti - {lotto}");
             esecuzione.Fase = Fase.Registro;
+            _avanzamento();
             if (_sessione.GiaAcquisito(lotto))
                 return (EsitoImportazione.GiaAcquisito, lotto, 0);
 
@@ -47,6 +50,7 @@ namespace ETL.TariUtentiSepi.Classi
 
             _log.Registra("inizio scrittura utenze");
             esecuzione.Fase = Fase.Caricamento;
+            _avanzamento(); // Obbligatorio prima di aprire la transazione di pubblicazione.
             var risultato = _sessione.Pubblica(dati);
             return (risultato.Esito, lotto, risultato.Cardinalita);
         }

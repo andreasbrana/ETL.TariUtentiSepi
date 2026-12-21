@@ -36,6 +36,7 @@ namespace ETL.TariUtentiSepi.Tests
                     gruppo.Save();
                 }
                 Concede(cartella, FileSystemRights.ReadAndExecute);
+                Concede(Directory.CreateDirectory(Path.Combine(cartella, "EsecuzioniDaRecuperare")).FullName, FileSystemRights.Modify);
                 Concede(Directory.CreateDirectory(Path.Combine(cartella, "segreti")).FullName, FileSystemRights.Modify);
             }
             catch

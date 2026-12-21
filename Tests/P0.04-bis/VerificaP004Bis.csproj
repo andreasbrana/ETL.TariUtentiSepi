@@ -28,6 +28,7 @@
     <Compile Include="Sicurezza.cs" />
     <Compile Include="PubblicazioneSql.cs" />
     <Compile Include="StagingSql.cs" />
+    <Compile Include="RegistroEsecuzioni.cs" />
     <Compile Include="Credenziali.cs" />
     <Compile Include="ProfiloWindows.cs" />
     <Compile Include="Tracciabilita.cs" />

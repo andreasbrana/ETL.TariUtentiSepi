@@ -103,6 +103,8 @@ namespace ETL.TariUtentiSepi.Tests
                 !finale.Contains("categoria=Log") || !finale.Contains("recupero=NonRipetere") ||
                 IdEsecuzione(File.ReadAllText(Log + ".inizio")) != IdEsecuzione(esito.Testo))
                 throw new InvalidDataException("Indicazione di recupero mancante dopo il commit.");
+            ControllaTentativo(IdEsecuzione(esito.Testo), "codice = 1 AND categoria = 'Log' AND caricate = 3 " +
+                "AND evidenza = 'Confermata' AND recupero = 'NonRipetere'");
             VerificaPubblicazione(esito.Testo, "20261102", 3);
             _db.VerificaCaricamento("20261102", "B", 3, 2);
             Superato("P1.02 - Log indisponibile dopo commit confermato", 1);

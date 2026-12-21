@@ -44,12 +44,14 @@
     <Reference Include="System.Security" />
     <Reference Include="System.Xml" />
     <Reference Include="System.Web" />
+    <Reference Include="System.Web.Extensions" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Classi\AccessoDatabase.cs" />
     <Compile Include="Classi\Configurazione.cs" />
     <Compile Include="Classi\Eccezioni.cs" />
     <Compile Include="Classi\Esecuzione.cs" />
+    <Compile Include="Classi\RegistroEsecuzioni.cs" />
     <Compile Include="Classi\Log.cs" />
     <Compile Include="Classi\ManifestCsv.cs" />
     <Compile Include="Classi\Utilità.cs" />

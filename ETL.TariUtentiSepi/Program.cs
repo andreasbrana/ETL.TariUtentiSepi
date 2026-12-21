@@ -16,7 +16,8 @@ namespace it.pisa.comune.ambiente.sepi.ImportazioneUtenzeTari
         }
 
         internal static int Esegue(string[] args, Func<IConfigurazione, Esecuzione, ISessionePubblicazione> creaSessione,
-            string fileConfigurazione = null, Func<IOpzioniSorgente, Esecuzione, ISorgenteSepi> creaSorgente = null)
+            string fileConfigurazione = null, Func<IOpzioniSorgente, Esecuzione, ISorgenteSepi> creaSorgente = null,
+            Action<string> salvaScheda = null)
         {
             Log.VisualizzaIntestazione();
             string argomenti = string.Join(" ", args).Trim();
@@ -36,6 +37,7 @@ namespace it.pisa.comune.ambiente.sepi.ImportazioneUtenzeTari
                 return FALLIMENTO;
             }
 
+            RegistroEsecuzioni registro = new(esecuzione, argomenti == "-a -p", fileConfigurazione);
             EsitoImportazione? esito = null;
             string lotto = null;
             try
@@ -55,11 +57,12 @@ namespace it.pisa.comune.ambiente.sepi.ImportazioneUtenzeTari
                 try
                 {
                     sessione.Apri();
+                    registro.Avvia(salvaScheda ?? new RegistroSql(configurazione.Accesso).Salva);
                     log.Registra("database disponibile");
                     var sorgente = creaSorgente == null
                         ? new SorgenteSepi(configurazione, esecuzione)
                         : creaSorgente(configurazione, esecuzione);
-                    ImportaUltimoLotto importazione = new(sessione, sorgente, log, esecuzione);
+                    ImportaUltimoLotto importazione = new(sessione, sorgente, log, esecuzione, registro.Avanzamento);
                     (esito, lotto, cardinalita) = importazione.Esegui(
                         configurazione.SeparatoreCsv[0], configurazione.SeparatoreTerminaleCsv);
                     esecuzione.Caricate = cardinalita;
@@ -71,6 +74,7 @@ namespace it.pisa.comune.ambiente.sepi.ImportazioneUtenzeTari
                 }
 
                 // Segnalare il completamento solo dopo il rilascio del database.
+                registro.Concludi(esito.Value);
                 if (esito == EsitoImportazione.Importato)
                     log.Registra($"FINE AGGIORNAMENTO - {lotto} - righe riconciliate={cardinalita}");
 
@@ -91,7 +95,10 @@ namespace it.pisa.comune.ambiente.sepi.ImportazioneUtenzeTari
                 else if (esito == EsitoImportazione.GiaAcquisito)
                     dettaglio = $"lotto già acquisito, nessuna modifica - {dettaglio}";
 
-                log.SegnalaFallimento(dettaglio, esecuzione.Categoria(eccezione), esecuzione.DecideRecupero(eccezione));
+                string categoria = esecuzione.Categoria(eccezione);
+                Recupero recupero = esecuzione.DecideRecupero(eccezione);
+                dettaglio += registro.Fallimento(esito, categoria, recupero);
+                log.SegnalaFallimento(dettaglio, categoria, recupero);
                 return FALLIMENTO;
             }
         }

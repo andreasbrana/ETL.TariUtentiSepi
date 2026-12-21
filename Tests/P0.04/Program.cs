@@ -87,6 +87,8 @@ namespace ETL.TariUtentiSepi.Tests
             private readonly string _cartella = Path.Combine(Path.GetTempPath(), "P004-" + Guid.NewGuid().ToString("N"));
             public readonly SessioneSimulata Db = new();
             public Action Lettura;
+            public readonly List<string> Schede = new();
+            public Action<string> Registrazione;
             public string Ini => Path.Combine(_cartella, "prova.ini");
             public string Log => Path.Combine(_cartella, "prova.log");
             public string Flussi => Path.Combine(_cartella, "csv");
@@ -153,7 +155,12 @@ autenticazione=windows");
                             Db.Configurazione = c;
                             Db.Tentativo = e;
                             return Db;
-                        }, Ini, parserReale ? null : (opzioni, e) => new SorgenteSimulata(opzioni, e, Db.Passi, Lettura));
+                        }, Ini, parserReale ? null : (opzioni, e) => new SorgenteSimulata(opzioni, e, Db.Passi, Lettura),
+                        scheda =>
+                        {
+                            Registrazione?.Invoke(scheda);
+                            Schede.Add(scheda);
+                        });
                 }
                 finally
                 {
@@ -472,7 +479,7 @@ autenticazione=windows");
                 })
             };
 
-            casi = casi.Concat(ProveConsegna()).Concat(ProveTimeout()).Concat(ProveRecupero()).ToArray();
+            casi = casi.Concat(ProveConsegna()).Concat(ProveTimeout()).Concat(ProveRecupero()).Concat(ProveRegistro()).ToArray();
             int falliti = 0;
             foreach (var caso in casi)
             {

@@ -119,10 +119,10 @@ namespace ETL.TariUtentiSepi.Classi
             ConnectTimeout = timeout
         };
 
-        // Sia l'apertura iniziale sia la verifica del commit usano una sessione nuova.
-        public SqlConnection ApreConnessione(bool verificaCommit = false)
+        // Sessioni distinte per pubblicazione, verifica del commit e registro tecnico.
+        public SqlConnection ApreConnessione(string operazione = "connessione")
         {
-            int timeout = verificaCommit ? 5 : 15;
+            int timeout = operazione == "connessione" ? 15 : 5;
             using SecureString password = _utente == null ? null : LeggePassword();
             string opzioni = Opzioni(timeout).ConnectionString;
             SqlConnection connessione = password == null
@@ -137,7 +137,7 @@ namespace ETL.TariUtentiSepi.Classi
             catch (Exception causa)
             {
                 var scadenza = ErroreProcedura.TimeoutScaduto(causa)
-                    ? ErroreProcedura.PerTimeout(verificaCommit ? "verifica_commit_connessione" : "connessione",
+                    ? ErroreProcedura.PerTimeout(operazione,
                         timeout, tempo, causa)
                     : null;
                 try
