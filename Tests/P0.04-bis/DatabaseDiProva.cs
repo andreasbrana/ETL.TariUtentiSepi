@@ -115,6 +115,17 @@ namespace ETL.TariUtentiSepi.Tests
             return comando.ExecuteScalar();
         }
 
+        // La DMV di sessione include i task già conclusi. Sommare le pagine
+        // degli oggetti utente ancora allocate dai task attivi dello stesso login.
+        public long SpazioTemporaneo() => (long)Valore($@"
+            SELECT ISNULL(MAX((u.user_objects_alloc_page_count - u.user_objects_dealloc_page_count
+                + ISNULL(t.pagine, 0)) * 8192), 0)
+            FROM tempdb.sys.dm_db_session_space_usage u
+            JOIN sys.dm_exec_sessions s ON s.session_id = u.session_id
+            OUTER APPLY (SELECT SUM(user_objects_alloc_page_count - user_objects_dealloc_page_count) AS pagine
+                         FROM tempdb.sys.dm_db_task_space_usage WHERE session_id = u.session_id) t
+            WHERE s.original_login_name = '{Utente}'");
+
         public DataRow Riepilogo(string sql)
         {
             using var comando = new SqlCommand(sql, _connessione);

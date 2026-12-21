@@ -140,12 +140,12 @@ namespace ETL.TariUtentiSepi.Tests
         }
 
         private void VerificaDiniego(string login, string oggetto, string lotto,
-            string prefisso, string motivo)
+            string prefisso, string motivo, string intervento = "P1.05")
         {
             _db.Esegue($"DENY EXECUTE ON {oggetto} TO [{login}]");
             try
             {
-                VerificaInvarianza("P1.05 - Diniego di EXECUTE su " + oggetto, lotto, Csv(prefisso, 3), motivo,
+                VerificaInvarianza(intervento + " - Diniego di EXECUTE su " + oggetto, lotto, Csv(prefisso, 3), motivo,
                     riepilogo: "categoria=Autorizzazione lette=3 validate=3 caricate=0 scartate=0", correggere: true);
             }
             finally

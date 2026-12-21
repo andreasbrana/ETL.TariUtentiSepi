@@ -124,21 +124,21 @@ namespace ETL.TariUtentiSepi.Tests
             Superato("P1.03 - Manifest successivo al commit, duplicato invariato", 0);
         }
 
-        private void VerificaAttesaConsegna(string caso, string errore, Action modifica)
+        private void VerificaAttesaConsegna(string caso, string errore, Action modifica, string risorsa = Risorsa)
         {
             string utenti = _db.Utenti(), registro = _db.Registro();
             File.Delete(Log);
-            BloccaPubblicazione();
+            BloccaRisorsa(risorsa);
             var processo = Task.Run(EsegueProcesso);
             try
             {
-                // Il processo ha letto il CSV e attende il blocco applicativo. Nessuna pausa arbitraria.
+                // Il processo ha letto il CSV ed è in coda sulla risorsa di prova.
                 AttendeProcessi(1);
                 modifica();
             }
             finally
             {
-                SbloccaPubblicazione();
+                SbloccaRisorsa(risorsa);
                 processo.GetAwaiter().GetResult();
             }
             string log = LeggeLog(), finale = UltimoEvento(log);
@@ -148,7 +148,7 @@ namespace ETL.TariUtentiSepi.Tests
                 !finale.Contains("recupero=Correggere") || utenti != _db.Utenti() || registro != _db.Registro())
                 throw new InvalidDataException("Consegna variata durante l'attesa del blocco. " + finale);
             VerificaRilascio();
-            Superato("P1.03 - " + caso, 1);
+            Superato((risorsa == Risorsa ? "P1.03 - " : "P2.03 - ") + caso, 1);
         }
     }
 }
