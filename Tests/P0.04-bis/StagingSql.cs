@@ -128,7 +128,13 @@ namespace ETL.TariUtentiSepi.Tests
         // di caricamento senza esporre opzioni di test nell'eseguibile o nell'INI.
         private void ConVarianteStaging(string istruzioni, Action prova)
         {
-            string originale = (string)_db.Valore("SELECT OBJECT_DEFINITION(OBJECT_ID(N'tari_utenti_sepi.CaricaStaging'))");
+            const string nome = "tari_utenti_sepi.CaricaStaging";
+            string definizione = (string)_db.Valore($"SELECT OBJECT_DEFINITION(OBJECT_ID(N'{nome}'))");
+            // SQL Server può memorizzare CREATE anche dopo un CREATE OR ALTER.
+            int inizio = definizione.IndexOf(nome, StringComparison.Ordinal);
+            if (inizio < 0)
+                throw new InvalidDataException("Nome di CaricaStaging inatteso.");
+            string originale = "ALTER PROCEDURE " + definizione.Substring(inizio);
             int fine = originale.LastIndexOf("END;", StringComparison.Ordinal);
             if (fine < 0)
                 throw new InvalidDataException("Definizione di CaricaStaging inattesa.");
