@@ -42,7 +42,7 @@ La cartella `DDL` (Data Definition Language) contiene gli script per la definizi
 |---|---|
 | [CreazioneSchema.sql](DDL/CreazioneSchema.sql) | Crea lo schema applicativo e la relativa proprietà estesa. |
 | [CreazioneTabelle.sql](DDL/CreazioneTabelle.sql) | Crea tabelle, chiavi primarie, indici, vincoli e proprietà estese. |
-| [CreazioneStoredProcedure.sql](DDL/CreazioneStoredProcedure.sql) | Installa le 13 procedure e configura il ruolo ETL con il solo `EXECUTE` sullo schema. |
+| [CreazioneStoredProcedure.sql](DDL/CreazioneStoredProcedure.sql) | Installa le 15 procedure e configura il ruolo ETL con il solo `EXECUTE` sullo schema. |
 | [P0.05-bis.sql](Migrazioni/P0.05-bis.sql) | Aggiunge l'identificativo del tentativo ai database esistenti. |
 | [P0.09.sql](Migrazioni/P0.09.sql) | Aggiorna tipi e vincoli di `UTENTI` solo a tabella vuota. |
 | [P0.09-bis.sql](Migrazioni/P0.09-bis.sql) | Analizza lo snapshot testuale e, su richiesta, converte le quattro colonne con `UTENTI` popolata. |
@@ -81,7 +81,7 @@ La chiave `id` identifica il record nel database. Per identificare le utenze nel
 | `data_inizio_occupazione` | `date NOT NULL` | Data obbligatoria |
 | `data_fine_occupazione` | `date NULL` | Data uguale o successiva all'inizio oppure `NULL` |
 
-I vincoli `ck_UTENTI_ncf`, `ck_UTENTI_superficie` e `ck_UTENTI_date_occupazione` valgono anche per gli inserimenti diretti. `InserisciUtenze` usa un normale `INSERT … SELECT` con le colonne esplicite. SQL Server applica i vincoli, mantiene i valori `NULL` e attiva i trigger di inserimento. La colonna `fonte_aggiornamento_ncf` rimane `nvarchar(32) NULL`. La [normalizzazione della fonte](../README.md#p009--fonte-aggiornamento-ncf) è indipendente dal valore di `ncf`. La migrazione P0.09 lascia invariata la colonna della fonte.
+I vincoli `ck_UTENTI_ncf`, `ck_UTENTI_superficie` e `ck_UTENTI_date_occupazione` valgono anche per gli inserimenti diretti. `InserisciUtenze` trasferisce dallo [staging locale](../Documentazione/P2.03/README.md) intervalli di massimo 10.000 righe ordinate per progressivo con `INSERT … SELECT` e colonne esplicite. SQL Server applica i vincoli, mantiene i valori `NULL` e attiva i trigger di inserimento. La colonna `fonte_aggiornamento_ncf` rimane `nvarchar(32) NULL`. La [normalizzazione della fonte](../README.md#p009--fonte-aggiornamento-ncf) è indipendente dal valore di `ncf`. La migrazione P0.09 lascia invariata la colonna della fonte.
 
 Le colonne `foglio`, `numero` (particella) e `subalterno` restano `nvarchar(8) NULL`. Il parser applica la [normalizzazione degli identificativi catastali](../README.md#p009--identificativi-catastali) prima di verificare la lunghezza. La migrazione P0.09 non modifica queste tre colonne.
 
@@ -138,7 +138,7 @@ Creare o selezionare il database di destinazione e verificare versione e compati
 | 2 | [CreazioneTabelle.sql](DDL/CreazioneTabelle.sql) | Schema `tari_utenti_sepi` |
 | 3 | [CreazioneStoredProcedure.sql](DDL/CreazioneStoredProcedure.sql) | Tabelle `UTENTI` e `UTENTI_AGGIORNAMENTI` |
 
-Eseguire gli script singolarmente e verificare ciascun esito. I primi due sono riservati alle nuove installazioni. Il terzo è ripetibile e va eseguito anche negli [aggiornamenti a P2.02](#77-privilegi-di-esecuzione-p202).
+Eseguire gli script singolarmente e verificare ciascun esito. I primi due sono riservati alle nuove installazioni. Il terzo è ripetibile e va eseguito anche negli [aggiornamenti a P2.03](#77-privilegi-di-esecuzione-p202).
 
 ### 7.3 Impostazioni di sessione
 
@@ -173,6 +173,9 @@ L'atomicità riguarda il singolo script. Se la creazione delle tabelle fallisce,
 | `51011` | Parametro JSON non valido o batch fuori dall’intervallo da 1 a 10.000 righe. |
 | `51012` | Modulo eseguibile estraneo nello schema dedicato. |
 | `51013` | Ulteriore concessione al ruolo ETL sullo schema o sui suoi oggetti. |
+| `51014` | Staging assente, GUID mancante o cardinalità attesa non valida. |
+| `51015` | Numero di righe, progressivi, GUID o transazione dello staging incoerenti. |
+| `51016` | Gruppo incompleto durante il passaggio dallo staging a `UTENTI`. |
 
 Gli errori nativi di SQL Server mantengono il proprio codice identificativo.
 
@@ -191,7 +194,7 @@ WHERE object_id = OBJECT_ID(N'tari_utenti_sepi.UTENTI_AGGIORNAMENTI')
   AND name = N'id_esecuzione';
 ```
 
-L'ETL verifica la colonna prima di cancellare lo snapshot e non esegue DDL. La sola aggiunta di `id_esecuzione` è compatibile con il binario precedente. P0.09 richiede invece di allineare schema e binario. Rimuoverla farebbe perdere gli identificativi già raccolti.
+L'ETL verifica la colonna prima di cancellare lo snapshot senza modificare lo schema applicativo. La sola aggiunta di `id_esecuzione` è compatibile con il binario precedente. P0.09 richiede invece di allineare schema e binario. Rimuoverla farebbe perdere gli identificativi già raccolti.
 
 ### 7.7 Privilegi di esecuzione (P2.02)
 
@@ -203,15 +206,21 @@ GRANT EXECUTE ON SCHEMA::tari_utenti_sepi TO etl_tari_caricamento;
 
 Il ruolo consente di sostituire l’intero snapshot attraverso le procedure. Riservarlo al servizio. Il blocco esclusivo coordina i processi, ma un titolare del ruolo può aprire una transazione e chiamare le procedure. Il DBA mantiene il controllo dello schema, delle procedure e dei trigger. Anche **i futuri moduli eseguibili** nello schema ricevono implicitamente `EXECUTE`. Tenere separati i moduli amministrativi.
 
-#### Installazione e aggiornamento da alpha.7
+#### Installazione e aggiornamento a P2.03
+
+[Lo staging](../Documentazione/P2.03/README.md) usa una tabella temporanea locale per sessione. La [definizione](../ETL.TariUtentiSepi/Classi/StagingUtenze.sql) è incorporata nell’eseguibile. Non eseguirla come script di installazione. Verificare su un ambiente di prova con l'identità di servizio che sia consentito l’uso delle temporanee locali e che `tempdb` disponga dello spazio necessario. Nessuna concessione di `CREATE TABLE` nel database applicativo. Non concedere diritti di monitoraggio al servizio.
 
 1. Sospendere lo scheduler, attendere la fine delle esecuzioni e verificare l’ultimo lotto, GUID e conteggio con un account di controllo autorizzato. Predisporre il ripristino secondo le procedure del DBA.
-2. Per una nuova installazione seguire l’ordine del `7. Per un aggiornamento lasciare intatte le due tabelle. Verificare che siano già presenti `id_esecuzione` e i quattro campi tipizzati di P0.09. Per schemi più vecchi completare prima le migrazioni applicabili (`7.6, `7.8 o `7.9).
+2. Per una nuova installazione seguire l’ordine del §7. Per un aggiornamento lasciare intatte le due tabelle. Verificare che siano già presenti `id_esecuzione` e i quattro campi tipizzati di P0.09. Per schemi più vecchi completare prima le migrazioni applicabili (§7.6, §7.8 o §7.9).
 3. Come DBA, nel database applicativo, eseguire per intero [CreazioneStoredProcedure.sql](DDL/CreazioneStoredProcedure.sql). In una transazione lo script crea o aggiorna le procedure e il ruolo, revoca al ruolo `SELECT` e `INSERT` sulle due tabelle e il precedente `EXECUTE` puntuale su `PreparaCaricamento`, poi concede `EXECUTE` sullo schema. Non cambia dati, utenti né appartenenze. Se rileva un modulo estraneo o ulteriori concessioni al ruolo sullo schema o sui suoi oggetti, annulla l’installazione. Esaminare la causa prima di rieseguire lo script.
 4. Per un nuovo utente di database già associato al login Windows o SQL, sostituire il nome nell’esempio ed eseguire `ALTER ROLE etl_tari_caricamento ADD MEMBER [utente_etl];`. Verificare anche i permessi diretti, i gruppi Windows, `public`, gli altri ruoli e i privilegi a livello di database e server. Lo script non elimina questi accessi. Escludere diritti di proprietà, amministrazione, lettura e scrittura diretta e `REFERENCES`.
-5. Distribuire l’eseguibile [P2.02](../Documentazione/P2.02/README.md) con le sue dipendenze. L’INI di alpha.7 resta valido. Verificare i permessi effettivi e seguire il [collaudo con l’account del servizio](../README.md#p105--rinnovo-e-verifica-con-laccount-di-servizio) prima di riattivare lo scheduler.
+5. Distribuire l’eseguibile [P2.03](../Documentazione/P2.03/README.md) con le sue dipendenze. L’INI di alpha.7 resta valido. Verificare i permessi effettivi e seguire il [collaudo con l’account del servizio](../README.md#p105--rinnovo-e-verifica-con-laccount-di-servizio) prima di riattivare lo scheduler.
 
 **In caso di errore** mantenere sospesi i lanci. Se il DDL fallisce, controllare che le modifiche siano state annullate. Se è stato applicato, usare un pacchetto compatibile con queste procedure e il solo `EXECUTE`. Alpha.7 richiedeva accesso diretto alle tabelle e il solo ripristino del vecchio eseguibile fallirebbe. Non ampliare i privilegi per riavviarlo. Verificare l’ultimo esito con il DBA prima di riprovare. Ripristinare il software non annulla un lotto già confermato.
+
+#### Ritorno a P2.02
+
+A scheduler fermo, senza sessioni di caricamento attive, il DBA verifica il contratto `203` e conserva le definizioni delle procedure. Per ripristinare il codice di [P2.02](https://github.com/andreasbrana/ETL.TariUtentiSepi/commit/d93c0dda0858cc6abf1b5d0e4809b899bd3d7a2b) usare l’eseguibile e il [DDL delle procedure di quel commit](https://github.com/andreasbrana/ETL.TariUtentiSepi/blob/d93c0dda0858cc6abf1b5d0e4809b899bd3d7a2b/Database/DDL/CreazioneStoredProcedure.sql). Il DDL precedente rifiuta i due moduli aggiunti da P2.03. In una sessione dedicata sul database corretto, racchiudere in un’unica transazione la rimozione delle sole procedure `tari_utenti_sepi.CaricaStaging` e `tari_utenti_sepi.VerificaStaging` e l’esecuzione del DDL di P2.02. Confermare solo dopo aver verificato il ritorno di `VerificaInstallazione` a `1` e il solo privilegio `EXECUTE`. In caso di errore annullare la transazione se ancora aperta. Ricontrollare il registro e lo snapshot prima della ripresa. Nessuna modifica alle tabelle è richiesta.
 
 #### P1.05 – Verifica dei privilegi effettivi
 
@@ -222,7 +231,7 @@ SELECT permission_name FROM sys.fn_my_permissions(N'tari_utenti_sepi', N'SCHEMA'
 EXEC tari_utenti_sepi.VerificaInstallazione;
 ```
 
-Attesi un solo permesso `EXECUTE` e il risultato `1`. La verifica dello schema da sola non esclude concessioni sui singoli oggetti. Il DBA deve verificare separatamente anche quelle su tabelle e colonne. La mancata visibilità di un oggetto nei metadati dell’account ETL non prova l’assenza di tutti i permessi. Nel database isolato il [collaudo](../Tests/P0.04-bis/Sicurezza.cs) richiede anche il rifiuto delle operazioni dirette sulle due tabelle.
+Attesi un solo permesso `EXECUTE` e il risultato `203` per P2.03. Il valore `1` identifica il contratto precedente. Verificare insieme versione dell’eseguibile e procedure in caso di disallineamento. La verifica dello schema da sola non esclude concessioni sui singoli oggetti. Il DBA deve verificare separatamente anche quelle su tabelle e colonne. La mancata visibilità di un oggetto nei metadati dell’account ETL non prova l’assenza di tutti i permessi. Nel database isolato il [collaudo](../Tests/P0.04-bis/Sicurezza.cs) richiede anche il rifiuto delle operazioni dirette sulle due tabelle.
 
 ```sql
 SELECT CONVERT(nvarchar(40), CONNECTIONPROPERTY('auth_scheme')) AS metodo,
