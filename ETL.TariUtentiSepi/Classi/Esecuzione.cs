@@ -10,7 +10,7 @@ namespace ETL.TariUtentiSepi.Classi
     internal enum Fase
     {
         Argomenti, Configurazione, Log, Connessione, Ricerca, Registro, Lettura,
-        Validazione, IntegritaSorgente, Concorrenza, Caricamento, Integrita, Commit, Rollback, Rilascio
+        Validazione, IntegritaSorgente, Concorrenza, Caricamento, Integrita, Commit, Rollback, Rilascio, RegistroEsecuzioni
     }
 
     internal enum Recupero { Correggere, Riprovare, Verificare, NonRipetere }
@@ -20,6 +20,8 @@ namespace ETL.TariUtentiSepi.Classi
     {
         private readonly Stopwatch _tempo = Stopwatch.StartNew();
         public Guid Id { get; } = Guid.NewGuid();
+        public DateTime AvvioUtc { get; } = DateTime.UtcNow;
+        public long DurataMs => _tempo.ElapsedMilliseconds;
         public Fase Fase { get; set; }
         public long Lette { get; set; }
         public long Validate { get; set; }
@@ -60,7 +62,7 @@ namespace ETL.TariUtentiSepi.Classi
             _file = "file_sha256=" + BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(nomeFile))).Replace("-", "");
         }
 
-        public string Contesto => $"esecuzione={Id:D} durata_ms={_tempo.ElapsedMilliseconds}" +
+        public string Contesto => $"esecuzione={Id:D} durata_ms={DurataMs}" +
             (Lotto == null ? "" : $" lotto={Lotto} {_file}") +
             (ConManifest switch { true => " controllo=manifest", false => " controllo=solo_csv", null => "" }) +
             (PreparazioneMs.HasValue ? $" preparazione_ms={PreparazioneMs}" : "") +

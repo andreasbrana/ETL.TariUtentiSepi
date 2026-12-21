@@ -19,7 +19,7 @@ namespace ETL.TariUtentiSepi.Classi
 
         public (string Messaggio, int? Caricate, Recupero Azione) Rileggi(string lotto, int attese)
         {
-            SqlConnection connessione = _accesso.ApreConnessione(verificaCommit: true);
+            SqlConnection connessione = _accesso.ApreConnessione("verifica_commit_connessione");
             SqlTransaction verifica = null;
             try
             {

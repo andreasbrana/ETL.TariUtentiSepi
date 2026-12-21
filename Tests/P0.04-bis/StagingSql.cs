@@ -112,11 +112,11 @@ namespace ETL.TariUtentiSepi.Tests
 
         private void VerificaContrattoPrecedente()
         {
-            _db.Esegue("ALTER PROCEDURE tari_utenti_sepi.VerificaInstallazione AS SELECT 1");
+            _db.Esegue("ALTER PROCEDURE tari_utenti_sepi.VerificaInstallazione AS SELECT 203");
             try
             {
-                VerificaInvarianza("P2.03 - Procedure di P2.02 rilevate prima della lettura", LottoStaging,
-                    Csv("B", 3), "procedure incompatibili con P2.03", riepilogo: "categoria=Connessione lette=0");
+                VerificaInvarianza("P2.03 - Procedure di P2.03 rilevate prima della lettura", LottoStaging,
+                    Csv("B", 3), "procedure incompatibili con P2.04", riepilogo: "categoria=Connessione lette=0");
             }
             finally
             {

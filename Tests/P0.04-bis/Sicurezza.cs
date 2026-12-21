@@ -81,10 +81,10 @@ namespace ETL.TariUtentiSepi.Tests
             RifiutaComando(sql, "DELETE FROM tari_utenti_sepi.UTENTI WHERE 1 = 0", 229);
             Superato("Cancellazione diretta negata");
 
-            foreach (string tabella in new[] { "UTENTI", "UTENTI_AGGIORNAMENTI" })
+            foreach (string tabella in new[] { "UTENTI", "UTENTI_AGGIORNAMENTI", "UTENTI_ESECUZIONI" })
             {
                 string nome = "tari_utenti_sepi." + tabella;
-                string colonna = tabella == "UTENTI" ? "ncf" : "cardinalita";
+                string colonna = tabella == "UTENTI" ? "ncf" : tabella == "UTENTI_ESECUZIONI" ? "lette" : "cardinalita";
                 RifiutaComando(sql, $"SELECT TOP (0) * FROM {nome}", 229);
                 RifiutaComando(sql, $"INSERT INTO {nome} ({colonna}) SELECT 1 WHERE 1 = 0", 229);
                 RifiutaComando(sql, $"UPDATE {nome} SET {colonna} = 1 WHERE 1 = 0", 229);
@@ -92,6 +92,8 @@ namespace ETL.TariUtentiSepi.Tests
                 Superato("P2.02 - SELECT, INSERT, UPDATE e DELETE diretti negati su " + tabella);
             }
 
+            RifiutaComando(sql, "EXEC tari_utenti_sepi.RegistraEsecuzione N'{}', 1", 51042);
+            Superato("P2.04 - Ripristino amministrativo negato al servizio");
             const string id = "'11111111-1111-1111-1111-111111111111'";
             foreach (string chiamata in new[] {
                 "EXEC tari_utenti_sepi.CaricaStaging N'[]', " + id,

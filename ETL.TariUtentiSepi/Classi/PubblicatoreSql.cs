@@ -32,8 +32,8 @@ namespace ETL.TariUtentiSepi.Classi
                 _connessione = _accesso.ApreConnessione();
                 var sql = new ProcedureSql(_accesso.Schema, _connessione);
                 using var comando = sql.Comando("VerificaInstallazione");
-                if (comando.ExecuteScalar() is not 203)
-                    throw new ErroreProcedura("tabelle Tari assenti o procedure incompatibili con P2.03");
+                if (comando.ExecuteScalar() is not 204)
+                    throw new ErroreProcedura("tabelle Tari assenti o procedure incompatibili con P2.04");
             }
             catch (Exception causa)
             {
