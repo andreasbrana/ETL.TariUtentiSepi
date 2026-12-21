@@ -19,7 +19,7 @@ namespace ETL.TariUtentiSepi.Tests
                 !finale.Contains(operazione == "verifica_commit_lettura" ? "recupero=Verificare" : "recupero=Riprovare") ||
                 attesa < limite * 1000 - 500 || attesa > durata || durata > (limite + 10) * 1000 ||
                 finale.Contains("preparazione_ms=") != (operazione is "preparazione" or "copia" or "verifica_commit_lettura") ||
-                finale.Contains("copia_ms=") != (operazione is "copia" or "verifica_commit_lettura"))
+                finale.Contains("copia_ms=") != (operazione is "preparazione" or "copia" or "verifica_commit_lettura"))
                 throw new InvalidDataException($"Timeout inatteso per {operazione} dopo {durata} ms. " + finale);
             if (operazione is "preparazione" or "copia" &&
                 (!finale.Contains("categoria=Caricamento") || !finale.Contains("caricate=0") ||

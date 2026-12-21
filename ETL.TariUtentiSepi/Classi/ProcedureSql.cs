@@ -2,6 +2,7 @@ using System;
 using System.Data;
 using System.Data.SqlClient;
 using System.Diagnostics;
+using System.IO;
 
 namespace ETL.TariUtentiSepi.Classi
 {
@@ -28,6 +29,22 @@ namespace ETL.TariUtentiSepi.Classi
             };
             if (lotto != null)
                 comando.Parameters.Add("@lotto", SqlDbType.Char, 8).Value = lotto;
+            return comando;
+        }
+
+        // Unico batch di testo, fisso e senza parametri. Una #temporanea creata
+        // dentro una procedura scomparirebbe al ritorno dalla chiamata.
+        public SqlCommand CreaStaging()
+        {
+            using var lettore = new StreamReader(typeof(ProcedureSql).Assembly.GetManifestResourceStream("StagingUtenze.sql"));
+            return new SqlCommand(lettore.ReadToEnd(), _connessione, _transazione);
+        }
+
+        public SqlCommand ComandoStaging(string nome, Guid esecuzione, int attese)
+        {
+            var comando = Comando(nome);
+            comando.Parameters.Add("@esecuzione", SqlDbType.UniqueIdentifier).Value = esecuzione;
+            comando.Parameters.Add("@attese", SqlDbType.Int).Value = attese;
             return comando;
         }
 

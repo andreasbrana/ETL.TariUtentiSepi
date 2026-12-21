@@ -61,6 +61,7 @@
     <Compile Include="Classi\ImportaUltimoLotto.cs" />
     <Compile Include="Classi\RegolePubblicazione.cs" />
     <Compile Include="Classi\BatchUtenze.cs" />
+    <Compile Include="Classi\CopiaUtenzeSql.cs" />
     <Compile Include="Classi\ProcedureSql.cs" />
     <Compile Include="Classi\PubblicatoreSql.cs" />
     <Compile Include="Classi\VerificaCommitSql.cs" />
@@ -70,6 +71,9 @@
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Classi\StagingUtenze.sql">
+      <LogicalName>StagingUtenze.sql</LogicalName>
+    </EmbeddedResource>
     <None Include="app.config" />
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
