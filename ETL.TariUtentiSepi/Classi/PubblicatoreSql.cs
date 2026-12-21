@@ -32,8 +32,8 @@ namespace ETL.TariUtentiSepi.Classi
                 _connessione = _accesso.ApreConnessione();
                 var sql = new ProcedureSql(_accesso.Schema, _connessione);
                 using var comando = sql.Comando("VerificaInstallazione");
-                if (comando.ExecuteScalar() is not 1)
-                    throw new ErroreProcedura("tabelle Tari assenti");
+                if (comando.ExecuteScalar() is not 203)
+                    throw new ErroreProcedura("tabelle Tari assenti o procedure incompatibili con P2.03");
             }
             catch (Exception causa)
             {
@@ -86,10 +86,14 @@ namespace ETL.TariUtentiSepi.Classi
                     _esecuzione.Fase = Fase.Integrita;
                     sql.VerificaSchema();
                     VerificaCardinalita(sql, lotto.Conteggio);
+
+                    _esecuzione.Fase = Fase.Caricamento;
+                    var copia = new CopiaUtenzeSql(sql, _esecuzione, _accesso.TimeoutCopiaSecondi);
+                    copia.CaricaStaging(lotto);
                     lotto.RicontrollaConsegna();
                     _esecuzione.Fase = Fase.Caricamento;
-                    Prepara(sql);
-                    Copia(sql, lotto);
+                    Prepara(sql, lotto.Conteggio);
+                    copia.InserisciUtenze(lotto.Conteggio);
                     _esecuzione.Fase = Fase.Integrita;
                     cardinalita = Riconcilia(sql, lotto);
                     _esecuzione.Fase = Fase.Registro;
@@ -203,13 +207,13 @@ namespace ETL.TariUtentiSepi.Classi
             RegolePubblicazione.VerificaRiduzioneCardinalita(attuale, cardinalitaPrecedente, _soglia.Value);
         }
 
-        private void Prepara(ProcedureSql sql)
+        private void Prepara(ProcedureSql sql, int attese)
         {
             int limite = _accesso.TimeoutPreparazioneSecondi;
             var tempo = Stopwatch.StartNew();
             try
             {
-                using var comando = sql.Comando("PreparaCaricamento");
+                using var comando = sql.ComandoStaging("PreparaCaricamento", _esecuzione.Id, attese);
                 comando.CommandTimeout = limite;
                 comando.ExecuteNonQuery();
             }
@@ -224,47 +228,6 @@ namespace ETL.TariUtentiSepi.Classi
             finally
             {
                 _esecuzione.PreparazioneMs = tempo.ElapsedMilliseconds;
-            }
-        }
-
-        private void Copia(ProcedureSql sql, LottoValidato lotto)
-        {
-            int limite = _accesso.TimeoutCopiaSecondi;
-            var tempo = Stopwatch.StartNew();
-            try
-            {
-                using var righe = lotto.ApriRighe();
-                var batch = new BatchUtenze(righe);
-                using var comando = sql.Comando("InserisciUtenze");
-                var parametro = comando.Parameters.Add("@righe", SqlDbType.NVarChar, -1);
-
-                // Un unico limite per tutti i gruppi, inclusa la serializzazione.
-                while (true)
-                {
-                    parametro.Value = batch.Prossimo();
-                    if (parametro.Value == null)
-                        break;
-                    double residuo = limite - tempo.Elapsed.TotalSeconds;
-                    if (residuo <= 0)
-                        throw new TimeoutException();
-                    comando.CommandTimeout = (int)Math.Ceiling(residuo);
-                    comando.ExecuteNonQuery();
-                    parametro.Value = null; // Non trattenere il batch durante la costruzione del successivo.
-                    if (tempo.Elapsed.TotalSeconds >= limite)
-                        throw new TimeoutException();
-                }
-            }
-            catch (Exception causa) when (ErroreProcedura.TimeoutScaduto(causa))
-            {
-                throw ErroreProcedura.PerTimeout("copia", limite, tempo, causa);
-            }
-            catch (Exception causa)
-            {
-                throw new ErroreProcedura($"inserimento dati fallito ({ErroreProcedura.Descrive(causa)})", causa);
-            }
-            finally
-            {
-                _esecuzione.CopiaMs = tempo.ElapsedMilliseconds;
             }
         }
 

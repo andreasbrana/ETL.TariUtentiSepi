@@ -10,16 +10,17 @@ namespace ETL.TariUtentiSepi.Tests
 {
     internal sealed partial class Program
     {
-        private void VerificaTimeout(Stopwatch tempo, string operazione, int limite)
+        private void VerificaTimeout(Stopwatch tempo, string operazione, int limite, bool soloStaging = false)
         {
             long durata = tempo.ElapsedMilliseconds;
             string finale = UltimoEvento(LeggeLog());
             Match scadenza = Regex.Match(finale, $@"timeout operazione={operazione} limite_s={limite} attesa_ms=(\d+)");
+            bool copiaIniziata = operazione is "preparazione" or "copia" or "verifica_commit_lettura";
             if (!long.TryParse(scadenza.Groups[1].Value, out long attesa) ||
                 !finale.Contains(operazione == "verifica_commit_lettura" ? "recupero=Verificare" : "recupero=Riprovare") ||
                 attesa < limite * 1000 - 500 || attesa > durata || durata > (limite + 10) * 1000 ||
-                finale.Contains("preparazione_ms=") != (operazione is "preparazione" or "copia" or "verifica_commit_lettura") ||
-                finale.Contains("copia_ms=") != (operazione is "copia" or "verifica_commit_lettura"))
+                finale.Contains("preparazione_ms=") != (copiaIniziata && !soloStaging) ||
+                finale.Contains("copia_ms=") != copiaIniziata)
                 throw new InvalidDataException($"Timeout inatteso per {operazione} dopo {durata} ms. " + finale);
             if (operazione is "preparazione" or "copia" &&
                 (!finale.Contains("categoria=Caricamento") || !finale.Contains("caricate=0") ||
@@ -150,6 +151,7 @@ namespace ETL.TariUtentiSepi.Tests
                 Carica($"Prepara snapshot da {righe} righe", "2026110" + lotti, "M", righe, lotti, perMisura: true);
                 lotti++;
                 _piccoMemoria = 0;
+                _piccoTempDb = 0;
                 Carica($"Misura sostituzione di {righe} righe", "2026110" + lotti, "N", righe, lotti, perMisura: true);
                 string finale = UltimoEvento(LeggeLog());
                 var tempi = Regex.Match(finale, @"preparazione_ms=\d+ copia_ms=\d+");
@@ -159,7 +161,7 @@ namespace ETL.TariUtentiSepi.Tests
                 long byteCsv = new FileInfo(Directory.GetFiles(_cartella, "*.csv")[0]).Length;
                 if (byteCsv / righe != 220)
                     throw new InvalidDataException("Dimensione media delle righe di prova inattesa.");
-                Console.WriteLine($"[P1.01] {_argomenti} righe={righe} {tempi.Value} {totale.Value} byte={byteCsv} picco_bytes={_piccoMemoria}");
+                Console.WriteLine($"[P1.01] {_argomenti} righe={righe} {tempi.Value} {totale.Value} byte={byteCsv} picco_bytes={_piccoMemoria} tempdb_bytes={_piccoTempDb}");
                 _piccoMemoria = null;
             }
         }

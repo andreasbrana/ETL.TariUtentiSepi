@@ -83,7 +83,9 @@ flowchart TD
     D --> E["Elaborazione dei dati"]
     E --> F["PubblicatoreSql<br/>Transazione unica"]
     F --> P["Procedure SQL<br/>EXECUTE sullo schema"]
-    P --> G[("UTENTI")]
+    P --> S[("Staging locale in tempdb")]
+    S --> V["Verifica e ricontrollo della consegna"]
+    V --> G[("UTENTI")]
     P --> H[("UTENTI_AGGIORNAMENTI")]
     G --> I["Sistema Informativo Ambientale<br/>Comune di Pisa"]
     H --> I
@@ -280,9 +282,10 @@ La prima consultazione del registro evita di leggere un CSV già acquisito. Dura
 
 1. Acquisire con `sys.sp_getapplock` un blocco esclusivo sulla risorsa `ETL.TariUtentiSepi:UTENTI:<object_id>`. Il blocco è comune a tutti i lotti della stessa tabella nel database, anche se le esecuzioni partono da host diversi. SQL Server lo rilascia al commit o al rollback.
 2. Rileggere il registro con `UPDLOCK, HOLDLOCK`. Se il lotto è stato acquisito nel frattempo, chiudere la transazione senza scritture e uscire con codice `0`. Se il lotto è inedito ma esiste una data `yyyyMMdd` successiva, interrompere con codice `1` per preservare lo snapshot più recente.
-3. Verificare lo schema del registro e i tipi e la nullabilità dei quattro campi di P0.09. Applicare l'eventuale soglia di riduzione, cancellare lo snapshot con blocco esclusivo sulla tabella e caricare tutte le righe con `InserisciUtenze` nella stessa transazione.
-4. Confrontare `COUNT_BIG(*)` su `UTENTI` con il numero di record validati. Inserire nel registro il conteggio verificato. Rileggere la registrazione del lotto, che deve essere unica e avere la stessa cardinalità, e ricontare `UTENTI` per rilevare anche modifiche causate dalla registrazione.
-5. Eseguire il commit solo dopo tutti i riscontri. Il log riporta `righe riconciliate` per le nuove acquisizioni. Una discordanza comporta rollback e codice `1`.
+3. Verificare lo schema del registro e i tipi e la nullabilità dei quattro campi di P0.09. Applicare l’eventuale soglia di riduzione e caricare lo [staging locale](Documentazione/P2.03/README.md) con `CaricaStaging`. Verificare su SQL che il conteggio e i progressivi corrispondano al lotto validato e che le righe appartengano al tentativo e alla transazione correnti.
+4. Ricontrollare la consegna in `solo_csv` senza manifest. Solo dopo questi riscontri `PreparaCaricamento` cancella lo snapshot con blocco esclusivo sulla tabella. `InserisciUtenze` trasferisce le righe dalla temporanea in gruppi di massimo 10.000 ordinati per progressivo.
+5. Confrontare `COUNT_BIG(*)` su `UTENTI` con il numero di record validati. Inserire nel registro il conteggio verificato. Rileggere la registrazione del lotto, che deve essere unica e avere la stessa cardinalità, e ricontare `UTENTI` per rilevare anche modifiche causate dalla registrazione.
+6. Eseguire il commit solo dopo tutti i riscontri. Il log riporta `righe riconciliate` per le nuove acquisizioni. Una discordanza comporta rollback e codice `1`.
 
 L'attesa per il blocco applicativo è di **10 secondi**. Alla scadenza la procedura termina con codice `1`. Prima di riprovare, verificare l'esito dell'altra esecuzione. Il limite riguarda solo l'acquisizione del blocco. Le letture ordinarie di `UTENTI` possono attendere durante la sostituzione. La riconciliazione controlla i conteggi e la registrazione del lotto. Non confronta ogni singolo valore del CSV con le colonne SQL.
 
@@ -305,7 +308,7 @@ Il tentativo di riconnessione prevede un timeout di 5 secondi, l'attesa del bloc
 
 #### P1.01 – Timeout di caricamento
 
-La preparazione di `UTENTI` con `PreparaCaricamento` e la scrittura con `InserisciUtenze` hanno [due limiti indipendenti](#124-timeout-sql-p101). L'ETL mantiene la stessa transazione per la cancellazione, tutti i batch da 10.000 righe e il registro.
+La preparazione di `UTENTI` e la copia in due passaggi hanno [due limiti indipendenti](#124-timeout-sql-p101). L'ETL mantiene la stessa transazione per lo staging, la cancellazione, tutti i batch da 10.000 righe e il registro.
 
 Se un limite scade prima del commit, l'ETL tenta il rollback della transazione aperta, rilascia la sessione e restituisce `1`. Con rollback riuscito, `caricate=0` e lo snapshot precedente rimane disponibile. Risolvere il blocco prima di rilanciare il lotto. Con `categoria=Rollback` e `caricate=incerto` verificare manualmente entrambe le tabelle. Se il commit è già stato inviato, seguire P0.05-bis anche quando scade il tempo di verifica. L'ETL non ripete il commit.
 
@@ -354,7 +357,10 @@ flowchart TD
     B2 -- Superato o errore --> R
     B2 -- Nuovo --> J{Controllo cardinalità preliminare superato?}
     J -- No --> R
-    J -- Sì --> L[Caricamento dati]
+    J -- Sì --> J1[Caricamento staging locale]
+    J1 --> J2{Staging e consegna verificati?}
+    J2 -- No --> R
+    J2 -- Sì --> L[Preparazione e inserimenti in UTENTI]
     L --> M{Caricamento corretto?}
     M -- No --> R[Rollback]
     M -- Sì --> N[Conteggio righe in UTENTI]
@@ -443,7 +449,8 @@ ETL.TariUtentiSepi/
 │   └── README.md
 ├── Documentazione/
 │   ├── P2.01/
-│   └── P2.02/
+│   ├── P2.02/
+│   └── P2.03/
 ├── ETL.TariUtentiSepi/
 │   ├── Classi/
 │   ├── Interfacce/
@@ -476,6 +483,8 @@ ETL.TariUtentiSepi/
 | [LICENSE](LICENSE) | Licenza di distribuzione |
 | [README.md](README.md) | Documentazione generale |
 | [Documentazione/P2.01](Documentazione/P2.01/README.md) | Analisi, progetto architetturale e transizione |
+| [Documentazione/P2.02](Documentazione/P2.02/README.md) | Separazione delle fasi ETL e ruolo applicativo |
+| [Documentazione/P2.03](Documentazione/P2.03/README.md) | Staging SQL, isolamento del tentativo e trasferimento alla destinazione |
 | [ROADMAP.md](ROADMAP.md) | Piano della Fase 3 e chiusura della Fase 2 |
 
 ## 10. Requisiti di sistema
@@ -518,7 +527,7 @@ Per la prima installazione, selezionare il database di destinazione in SSMS e se
 |---:|---|
 | 1 | [CreazioneSchema.sql](Database/DDL/CreazioneSchema.sql) |
 | 2 | [CreazioneTabelle.sql](Database/DDL/CreazioneTabelle.sql) |
-| 3 | [CreazioneStoredProcedure.sql](Database/DDL/CreazioneStoredProcedure.sql) — installa le 13 procedure e configura il ruolo ETL |
+| 3 | [CreazioneStoredProcedure.sql](Database/DDL/CreazioneStoredProcedure.sql) — installa le 15 procedure e configura il ruolo ETL |
 
 Per aggiornare le quattro colonne ancora testuali di `v1.1.0-alpha.4`, fermare l'ETL e scegliere **un solo percorso**. Entrambi conservano `UTENTI_AGGIORNAMENTI`.
 
@@ -529,9 +538,9 @@ Per aggiornare le quattro colonne ancora testuali di `v1.1.0-alpha.4`, fermare l
 
 Non svuotare la tabella per cambiare percorso. Un lotto già registrato non ripopola lo snapshot. Se le quattro colonne sono già tipizzate, verificare lo schema e usare il binario aggiornato.
 
-Per le installazioni antecedenti a P0.05-bis applicare anche la [migrazione del registro](Database/Migrazioni/P0.05-bis.sql) se manca `id_esecuzione`. Per aggiornamenti da prima di P0.06 adeguare la sezione `[DATABASE]` dell’INI (`12).
+Per le installazioni antecedenti a P0.05-bis applicare anche la [migrazione del registro](Database/Migrazioni/P0.05-bis.sql) se manca `id_esecuzione`. Per aggiornamenti da prima di P0.06 adeguare la sezione `[DATABASE]` dell’INI (§12).
 
-> **Aggiornamento a P2.02 anche da alpha.7.** A scheduler fermo il DBA deve eseguire il terzo script e verificare i [privilegi effettivi](Database/README.md#77-privilegi-di-esecuzione-p202). Distribuire insieme il nuovo eseguibile e le procedure. Il ruolo ETL perde l’accesso diretto alle tabelle. L’INI di alpha.7 resta valido.
+> **Aggiornamento a P2.03 anche da P2.02 e alpha.7.** A scheduler fermo il DBA esegue il terzo script e verifica i [privilegi effettivi](Database/README.md#77-privilegi-di-esecuzione-p202). Distribuire insieme il nuovo eseguibile e le procedure. La tabella locale in `tempdb` viene creata dall’eseguibile. Il ruolo mantiene il solo `EXECUTE` sullo schema. L’INI di alpha.7 resta valido.
 
 ### 11.3 Compilazione
 
@@ -557,7 +566,7 @@ La compilazione automatica non esegue il processo ETL e non accede al database. 
 
 Il workflow dedicato [Integration Tests – SQL Server 2022](.github/workflows/integration-sql2022.yml) si avvia manualmente da **Actions → Integration Tests – SQL Server 2022 → Run workflow**. Compila l'ETL in Release, installa SQL Server 2022 Express su Windows e applica il DDL del repository a un database temporaneo con compatibilità 160.
 
-Il [piano di collaudo](Tests/P0.04-bis/) comprende 12 scenari di base, 10 scenari P0.05, 9 scenari P0.05-bis, 8 scenari P0.06, 2 scenari P0.07, 15 scenari P0.08, 17 scenari P0.09, 13 scenari P0.09-bis, 15 scenari P1.01, 4 scenari P1.01-bis, 5 scenari P1.02, 21 scenari P1.03, 16 scenari P1.04, 14 scenari P1.05 e 8 scenari P2.02. Il workflow li esegue con `-a` e `-a -p`, per un totale di 338 prove. Usa dati sintetici per verificare codici di uscita, log, transazioni, esecuzioni concorrenti e riconciliazione.
+Il [piano di collaudo](Tests/P0.04-bis/) comprende 12 scenari di base, 10 scenari P0.05, 9 scenari P0.05-bis, 8 scenari P0.06, 2 scenari P0.07, 15 scenari P0.08, 17 scenari P0.09, 13 scenari P0.09-bis, 15 scenari P1.01, 4 scenari P1.01-bis, 5 scenari P1.02, 21 scenari P1.03, 16 scenari P1.04, 14 scenari P1.05, 8 scenari P2.02 e 16 scenari P2.03. Il workflow li esegue con `-a` e `-a -p`, per un totale di 370 prove. Usa dati sintetici per verificare codici di uscita, log, transazioni, esecuzioni concorrenti e riconciliazione.
 
 ### 11.4 Distribuzione
 
@@ -702,7 +711,7 @@ Per il tracciato osservato impostare `estensione=.txt`, `separatore_csv=;`, `sep
 
 **Limiti e recupero.** Un file temporaneo non partecipa alla selezione del lotto. Se manca qualunque nome definitivo valido, il processo restituisce `1`. I controlli sui byte non riconoscono tutti i cambi di codifica. Non correggere automaticamente accenti o punteggiatura. Verificare l’INI con il produttore se il testo visualizzato è inatteso.
 
-In assenza di manifest, il controllo dell’ETL al termine della lettura viene ripetuto dopo l’attesa del blocco SQL, appena prima di `PreparaCaricamento`. La verifica usa apertura, dimensione e data, senza una seconda lettura dei dati. Non rileva una sostituzione a parità di dimensione e data, né cambiamenti dopo l’ultimo controllo. Un manifest arrivato dopo il commit non riapre il lotto. Confrontare il registro con il riscontro all’origine e, se serve una rettifica, concordare un nuovo lotto. La soluzione affidabile resta la pubblicazione del manifest prima del file definitivo.
+In assenza di manifest, il controllo dell’ETL al termine della lettura viene ripetuto dopo l’attesa del blocco SQL e la verifica dello staging, appena prima di `PreparaCaricamento`. La verifica usa apertura, dimensione e data, senza una seconda lettura dei dati. Non rileva una sostituzione a parità di dimensione e data, né cambiamenti dopo l’ultimo controllo. Un manifest arrivato dopo il commit non riapre il lotto. Confrontare il registro con il riscontro all’origine e, se serve una rettifica, concordare un nuovo lotto. La soluzione affidabile resta la pubblicazione del manifest prima del file definitivo.
 
 ### 12.4 Timeout SQL (P1.01)
 
@@ -713,7 +722,7 @@ timeout_preparazione_secondi=60
 timeout_copia_secondi=120
 ```
 
-Ogni valore deve essere un **intero da 1 a 3600 secondi**, in cifre senza segno. Gli spazi esterni sono ammessi. Una chiave assente mantiene il proprio predefinito. Duplicati anche con maiuscole diverse, campi vuoti, zero, decimali o valori fuori intervallo producono `1` con `categoria=Configurazione` su standard error, prima di aprire il log o connettersi. Il timeout di copia copre la serializzazione e tutte le chiamate a `InserisciUtenze`. A ogni batch viene assegnato il tempo residuo arrotondato al secondo superiore, con verifica del tempo complessivo dopo la chiamata.
+Ogni valore deve essere un **intero da 1 a 3600 secondi**, in cifre senza segno. Gli spazi esterni sono ammessi. Una chiave assente mantiene il proprio predefinito. Duplicati anche con maiuscole diverse, campi vuoti, zero, decimali o valori fuori intervallo producono `1` con `categoria=Configurazione` su standard error, prima di aprire il log o connettersi. Il timeout di copia e il relativo `copia_ms` comprendono la creazione della temporanea, la serializzazione, tutti i gruppi di `CaricaStaging`, la verifica e il trasferimento finale con `InserisciUtenze`. A ogni chiamata viene assegnato il tempo residuo arrotondato al secondo superiore, con verifica del tempo complessivo al ritorno. Il cronometro di copia si ferma durante il ricontrollo del file e la preparazione. Se lo staging fallisce prima di quest’ultima, il log contiene `copia_ms` senza `preparazione_ms`.
 
 | Operazione nel log | Limite | Cosa verificare |
 |---|---:|---|
@@ -827,7 +836,7 @@ After a successful full replacement, this count should equal the latest recorded
 
 P0.07 assigns a new GUID to each import run, including retries and duplicates. Each event includes local date and time, the existing manual or scheduled marker, `esecuzione` and elapsed milliseconds (`durata_ms`) from a monotonic timer. After file selection, events also identify the batch (`lotto`) and file. The help command does not start an import.
 
-Once preparation or batch loading has run, the event includes its duration in `preparazione_ms` or `copia_ms`. An operation that never started has no duration field. A timeout also records the operation, the limit in seconds and the observed elapsed time. For example, `timeout operazione=copia limite_s=4 attesa_ms=4116` identifies the batch loading limit in a test. Use `durata_ms` for the overall elapsed time.
+The event reports preparation in `preparazione_ms` and the combined time spent staging and copying to the destination in `copia_ms`. An operation that never started has no duration field. A timeout also records the operation, the limit in seconds and the observed elapsed time. For example, `timeout operazione=copia limite_s=4 attesa_ms=4116` identifies the batch loading limit in a test. Use `durata_ms` for the overall elapsed time.
 
 A successful publication stores the same GUID in `UTENTI_AGGIORNAMENTI.id_esecuzione`. To investigate an incident, filter the log by `esecuzione=` and the full GUID, then use that GUID in the query below. Runs that skip a duplicate or roll back leave the registry unchanged. Earlier entries can have a null GUID. A missing row alone does not establish whether retrying is safe. Follow §6.3 if the commit acknowledgement was lost.
 
@@ -874,7 +883,7 @@ Use synthetic or properly anonymized data for development, testing, and demonstr
 
 ## 17. Development status
 
-**[Fase 3](ROADMAP.md) · [P2.02](Documentazione/P2.02/README.md).** Acquisizione, trasformazione e pubblicazione sono separate. L’eseguibile usa esclusivamente procedure SQL con `EXECUTE` sullo schema. Lo staging resta oggetto di P2.03.
+**[Fase 3](ROADMAP.md) · [P2.03](Documentazione/P2.03/README.md).** Ogni tentativo verifica lo staging SQL prima di sostituire `UTENTI`. Tutti gli accessi allo schema applicativo passano dalle procedure con il solo `EXECUTE`.
 
 **Fase 1 chiusa** con [`v1.1.0-alpha.6`](https://github.com/andreasbrana/ETL.TariUtentiSepi/releases/tag/v1.1.0-alpha.6). Le [conferme successive al verbale](ROADMAP.md#punto-di-partenza) completano le verifiche operative di P0.
 
@@ -893,12 +902,12 @@ Use synthetic or properly anonymized data for development, testing, and demonstr
 | Integrità del file sorgente | Manifest con verifica del lotto, dimensione, SHA-256 e conteggio. Modalità transitoria esplicita per il solo CSV (P0.08, §12.3) |
 | Migrazione di `UTENTI` | [Aggiornamento a tabella vuota](Database/README.md#78-aggiornamento-p009) e [conversione dello snapshot esistente](Database/README.md#79-aggiornamento-p009-bis) |
 | Elaborazione dei record | Conversione e controllo di NCF, superficie e date di occupazione (P0.09 e P1.01-bis, §6.2) |
-| Caricamento e gestione delle transazioni | Blocco esclusivo, verifica del lotto e rollback (P0.05, §6.3) |
+| Caricamento e gestione delle transazioni | Blocco esclusivo, staging verificato e rollback (P2.03, §6.3) |
 | Registrazione degli aggiornamenti | Riconciliazione di CSV, tabella e registro prima del commit (P0.05) |
 | Errore durante il commit | Verifica del tentativo su una nuova sessione SQL, senza nuovo caricamento (P0.05-bis) |
 | Logging applicativo e codici di uscita | Esito e codici di uscita (§13.3), identificativo comune al registro SQL, durata, conteggi, categoria e [indicazioni di recupero](#p102--recupero-dopo-un-errore) (P0.07 e P1.02) |
 | Test automatici | [Parser e cardinalità](Tests/P0.03/) e [propagazione degli esiti](Tests/P0.04/) |
-| Collaudo di integrazione | [338 prove di integrazione](Tests/P0.04-bis/) su SQL Server 2022 Express, compatibilità 160 |
+| Collaudo di integrazione | [370 prove di integrazione](Tests/P0.04-bis/) su SQL Server 2022 Express, compatibilità 160 |
 | Collaudo funzionale nell’ambiente operativo | Concluso con successo per le Fasi 1 e 2 |
 
 ## 18. Technical documentation

@@ -92,8 +92,11 @@ namespace ETL.TariUtentiSepi.Tests
                 Superato("P2.02 - SELECT, INSERT, UPDATE e DELETE diretti negati su " + tabella);
             }
 
+            const string id = "'11111111-1111-1111-1111-111111111111'";
             foreach (string chiamata in new[] {
-                "EXEC tari_utenti_sepi.InserisciUtenze @righe = N'[]'",
+                "EXEC tari_utenti_sepi.CaricaStaging N'[]', " + id,
+                "EXEC tari_utenti_sepi.VerificaStaging " + id + ", 3",
+                "EXEC tari_utenti_sepi.InserisciUtenze " + id + ", 3",
                 "EXEC tari_utenti_sepi.RegistraLotto '20261202', 3, '11111111-1111-1111-1111-111111111111'"
             })
             {
@@ -111,15 +114,16 @@ namespace ETL.TariUtentiSepi.Tests
                 using var conBlocco = sql.BeginTransaction();
                 RifiutaComando(sql, $@"EXEC tari_utenti_sepi.AcquisisciBlocco;
                     DECLARE @righe nvarchar(max) = {valore};
-                    EXEC tari_utenti_sepi.InserisciUtenze @righe;", 51011, conBlocco);
+                    EXEC tari_utenti_sepi.CaricaStaging @righe, {id};", 51011, conBlocco);
             }
             Superato("P2.02 - Rifiuto di oggetto, batch vuoto o con oltre 10.000 righe");
 
             const string procedura = "tari_utenti_sepi.PreparaCaricamento";
-            RifiutaComando(sql, "EXEC " + procedura, 51003);
+            const string prepara = "EXEC " + procedura + " " + id + ", 3";
+            RifiutaComando(sql, prepara, 51003);
             Superato("Procedura senza transazione respinta");
             using (SqlTransaction transazione = sql.BeginTransaction())
-                RifiutaComando(sql, "EXEC " + procedura, 51004, transazione);
+                RifiutaComando(sql, prepara, 51004, transazione);
             if (utenti != _db.Utenti() || registro != _db.Registro())
                 throw new InvalidDataException("Dati modificati senza il blocco richiesto.");
             Superato("Procedura senza blocco esclusivo respinta");

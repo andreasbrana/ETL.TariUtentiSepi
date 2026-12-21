@@ -11,7 +11,7 @@ namespace ETL.TariUtentiSepi.Classi
     internal sealed class BatchUtenze
     {
         private const int Dimensione = 10000;
-        // Ordine interno di InserisciUtenze ($[0] ... $[29]), indipendente
+        // Ordine interno di CaricaStaging ($[0] ... $[29]), indipendente
         // dall'ordine delle colonne nel CSV e dal loro ordine fisico in SQL.
         private static readonly string[] Mappa =
         {
@@ -47,6 +47,7 @@ namespace ETL.TariUtentiSepi.Classi
             "Superficie",
         };
 
+        private int _progressivo;
         private readonly IDataReader _righe;
         private readonly int[] _indici = new int[Mappa.Length];
 
@@ -84,7 +85,8 @@ namespace ETL.TariUtentiSepi.Classi
                         default: throw new ErroreProcedura("tipo di dato incompatibile con la mappa SQL");
                     }
                 }
-                testo.Append(']');
+                // Posizione nel lotto ($[30]), indipendente dall'ordine fisico in SQL.
+                testo.Append(',').Append((++_progressivo).ToString(CultureInfo.InvariantCulture)).Append(']');
             } while (numero < Dimensione && _righe.Read());
             return testo.Append(']').ToString();
         }

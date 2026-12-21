@@ -38,6 +38,7 @@ BEGIN TRY
     -- P2.02. Testi fissi, senza SQL costruito con valori del chiamante.
     -- Il proprietario risolve i metadati invisibili al ruolo e può eseguire il reseed.
     -- Le normali letture e scritture usano la catena di proprietà dello schema.
+    -- Contratto P2.03. Rifiutare i binari P2.02 prima di avviare il caricamento.
     EXEC sys.sp_executesql N'
         CREATE OR ALTER PROCEDURE tari_utenti_sepi.VerificaInstallazione
         WITH EXECUTE AS OWNER
@@ -46,7 +47,7 @@ BEGIN TRY
             SET NOCOUNT ON;
             SELECT CASE WHEN OBJECT_ID(N''tari_utenti_sepi.UTENTI'', N''U'') IS NOT NULL
                              AND OBJECT_ID(N''tari_utenti_sepi.UTENTI_AGGIORNAMENTI'', N''U'') IS NOT NULL
-                        THEN 1 ELSE 0 END;
+                        THEN 203 ELSE 0 END;
         END;';
 
     EXEC sys.sp_executesql N'
@@ -143,23 +144,13 @@ BEGIN TRY
             SELECT COUNT_BIG(*) FROM tari_utenti_sepi.UTENTI;
         END;';
 
-    EXEC sys.sp_executesql N'
-        CREATE OR ALTER PROCEDURE tari_utenti_sepi.PreparaCaricamento
-        WITH EXECUTE AS OWNER
-        AS
-        BEGIN
-            SET NOCOUNT ON;
-            EXEC tari_utenti_sepi.RichiediBlocco;
-            DELETE FROM tari_utenti_sepi.UTENTI WITH (TABLOCKX);
-            DBCC CHECKIDENT (N''tari_utenti_sepi.UTENTI'', RESEED, 0) WITH NO_INFOMSGS;
-        END;';
-
-    -- Array di righe da 30 valori nell'ordine fissato da BatchUtenze.
+    -- Array di righe da 30 valori e progressivo nell'ordine fissato da BatchUtenze.
     -- Ogni riga omette i nomi dei campi per ridurre i byte trasmessi. Nessun tipo tabellare
     -- da autorizzare con REFERENCES. Il testo passa per nvarchar(max) per non
     -- troncare in OPENJSON prima che intervengano le colonne di destinazione.
     EXEC sys.sp_executesql N'
-        CREATE OR ALTER PROCEDURE tari_utenti_sepi.InserisciUtenze @righe nvarchar(max)
+        CREATE OR ALTER PROCEDURE tari_utenti_sepi.CaricaStaging
+            @righe nvarchar(max), @esecuzione uniqueidentifier
         AS
         BEGIN
             SET NOCOUNT ON;
@@ -169,7 +160,11 @@ BEGIN TRY
             IF (SELECT COUNT_BIG(*) FROM OPENJSON(@righe)) NOT BETWEEN 1 AND 10000
                 THROW 51011, N''Numero di righe del batch non valido.'', 1;
 
-            INSERT INTO tari_utenti_sepi.UTENTI (
+            IF OBJECT_ID(N''tempdb..#UtenzeSepi'') IS NULL OR @esecuzione IS NULL
+                THROW 51014, N''Staging non disponibile.'', 1;
+
+            INSERT INTO #UtenzeSepi (
+                progressivo, id_esecuzione, id_transazione,
                 codice_soggetto, cognome_denominazione, nome, codice_fiscale,
                 partita_iva, indirizzo_residenza, comune_residenza, cap_residenza,
                 provincia_residenza, ui, specie, denominazione_via,
@@ -180,6 +175,7 @@ BEGIN TRY
                 fonte_aggiornamento_ncf, superficie
             )
             SELECT
+                progressivo, @esecuzione, CURRENT_TRANSACTION_ID(),
                 codice_soggetto, cognome_denominazione, nome, codice_fiscale,
                 partita_iva, indirizzo_residenza, comune_residenza, cap_residenza,
                 provincia_residenza, ui, specie, denominazione_via,
@@ -218,8 +214,84 @@ BEGIN TRY
                 subalterno nvarchar(max) ''strict $[26]'',
                 ncf smallint ''strict $[27]'',
                 fonte_aggiornamento_ncf nvarchar(max) ''strict $[28]'',
-                superficie decimal(10,2) ''strict $[29]''
+                superficie decimal(10,2) ''strict $[29]'',
+                progressivo int ''strict $[30]''
             );
+        END;';
+
+    -- La chiave primaria rende univoco il progressivo. N posizioni comprese
+    -- tra 1 e N devono appartenere al tentativo e alla transazione correnti.
+    EXEC sys.sp_executesql N'
+        CREATE OR ALTER PROCEDURE tari_utenti_sepi.VerificaStaging
+            @esecuzione uniqueidentifier, @attese int
+        AS
+        BEGIN
+            SET NOCOUNT ON;
+            EXEC tari_utenti_sepi.RichiediBlocco;
+            IF OBJECT_ID(N''tempdb..#UtenzeSepi'') IS NULL OR @esecuzione IS NULL OR ISNULL(@attese, 0) <= 0
+                THROW 51014, N''Staging non disponibile.'', 1;
+
+            DECLARE @presenti bigint, @valide bigint, @transazione bigint = CURRENT_TRANSACTION_ID();
+            SELECT @presenti = COUNT_BIG(*),
+                   @valide = COUNT_BIG(CASE WHEN progressivo BETWEEN 1 AND @attese
+                        AND id_esecuzione = @esecuzione AND id_transazione = @transazione THEN 1 END)
+            FROM #UtenzeSepi;
+            IF @presenti <> @attese OR @valide <> @attese
+                THROW 51015, N''Staging incompleto o incoerente.'', 1;
+        END;';
+
+    EXEC sys.sp_executesql N'
+        CREATE OR ALTER PROCEDURE tari_utenti_sepi.PreparaCaricamento
+            @esecuzione uniqueidentifier, @attese int
+        WITH EXECUTE AS OWNER
+        AS
+        BEGIN
+            SET NOCOUNT ON;
+            EXEC tari_utenti_sepi.VerificaStaging @esecuzione, @attese;
+            DELETE FROM tari_utenti_sepi.UTENTI WITH (TABLOCKX);
+            DBCC CHECKIDENT (N''tari_utenti_sepi.UTENTI'', RESEED, 0) WITH NO_INFOMSGS;
+        END;';
+
+    -- Un solo comando per la copia finale. I trigger osservano i medesimi
+    -- gruppi del CSV anche se cambia il piano di esecuzione.
+    EXEC sys.sp_executesql N'
+        CREATE OR ALTER PROCEDURE tari_utenti_sepi.InserisciUtenze
+            @esecuzione uniqueidentifier, @attese int
+        AS
+        BEGIN
+            SET NOCOUNT ON;
+            EXEC tari_utenti_sepi.VerificaStaging @esecuzione, @attese;
+            DECLARE @inizio bigint = 1, @fine bigint;
+            WHILE @inizio <= @attese
+            BEGIN
+                SET @fine = CASE WHEN @inizio + 9999 < @attese THEN @inizio + 9999 ELSE @attese END;
+                INSERT INTO tari_utenti_sepi.UTENTI (
+                    codice_soggetto, cognome_denominazione, nome, codice_fiscale,
+                    partita_iva, indirizzo_residenza, comune_residenza, cap_residenza,
+                    provincia_residenza, ui, specie, denominazione_via,
+                    civico, bis, cap_ui, domestica_non_domestica,
+                    data_inizio_occupazione, data_fine_occupazione, codice_tessera, tessera_piattaforma,
+                    codice_via, categoria, sub_categoria, descrizione_categoria,
+                    foglio, numero, subalterno, ncf,
+                    fonte_aggiornamento_ncf, superficie
+                )
+                SELECT
+                    codice_soggetto, cognome_denominazione, nome, codice_fiscale,
+                    partita_iva, indirizzo_residenza, comune_residenza, cap_residenza,
+                    provincia_residenza, ui, specie, denominazione_via,
+                    civico, bis, cap_ui, domestica_non_domestica,
+                    data_inizio_occupazione, data_fine_occupazione, codice_tessera, tessera_piattaforma,
+                    codice_via, categoria, sub_categoria, descrizione_categoria,
+                    foglio, numero, subalterno, ncf,
+                    fonte_aggiornamento_ncf, superficie
+                FROM #UtenzeSepi
+                WHERE progressivo BETWEEN @inizio AND @fine
+                ORDER BY progressivo;
+                IF @@ROWCOUNT <> @fine - @inizio + 1
+                    THROW 51016, N''Gruppo di pubblicazione incompleto.'', 1;
+                SET @inizio = @fine + 1;
+            END;
+            DROP TABLE #UtenzeSepi;
         END;';
 
     EXEC sys.sp_executesql N'
@@ -270,6 +342,7 @@ BEGIN TRY
                  AND name NOT IN (
                     N'VerificaInstallazione', N'GiaAcquisito', N'AcquisisciBlocco', N'RichiediBlocco',
                     N'CercaLotto', N'VerificaSchema', N'UltimaCardinalita', N'ContaUtenti',
+                    N'CaricaStaging', N'VerificaStaging',
                     N'PreparaCaricamento', N'InserisciUtenze', N'RegistraLotto', N'LeggiRegistrazione',
                     N'VerificaCommit'
                  ))

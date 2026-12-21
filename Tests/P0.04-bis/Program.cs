@@ -19,6 +19,7 @@ namespace ETL.TariUtentiSepi.Tests
         private string Log => Path.Combine(_cartella, "esito.log");
         private static int _superati;
         private long? _piccoMemoria;
+        private long _piccoTempDb;
 
         private Program(DatabaseDiProva db, string argomenti)
         {
@@ -41,6 +42,7 @@ namespace ETL.TariUtentiSepi.Tests
                 {
                     DatabaseDiProva.Collauda(db => new Program(db, argomenti).EsegueProve(p => p.VerificaP105()));
                     DatabaseDiProva.Collauda(db => new Program(db, argomenti).EsegueProve(p => p.VerificaP202()));
+                    DatabaseDiProva.Collauda(db => new Program(db, argomenti).EsegueProve(p => p.VerificaP203()));
                     DatabaseDiProva.Collauda(db => new Program(db, argomenti).EsegueProve());
                     DatabaseDiProva.Collauda(db => new Program(db, argomenti).EsegueProve(p => p.VerificaP005Bis()));
                     DatabaseDiProva.Collauda(db => new Program(db, argomenti).EsegueProve(p => p.VerificaP008()));
@@ -260,6 +262,7 @@ file_password=test.dpapi");
                 {
                     processo.Refresh();
                     _piccoMemoria = Math.Max(_piccoMemoria.Value, processo.PeakWorkingSet64);
+                    _piccoTempDb = Math.Max(_piccoTempDb, _db.SpazioTemporaneo());
                 }
                 catch (InvalidOperationException) when (processo.HasExited) { break; }
             }

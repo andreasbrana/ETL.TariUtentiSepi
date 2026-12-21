@@ -1,6 +1,6 @@
 # P0.04-bis – Collaudo di integrazione automatizzato su SQL Server 2022
 
-**Fase 1 · Prerequisito P0.04 · Estensioni P0.05, P0.05-bis, P0.06, P0.07, P0.08, P0.09, P0.09-bis, P1.01, P1.01-bis, P1.02, P1.03, P1.04 e P1.05**
+**Fase 1 · Prerequisito P0.04 · Estensioni P0.05, P0.05-bis, P0.06, P0.07, P0.08, P0.09, P0.09-bis, P1.01, P1.01-bis, P1.02, P1.03, P1.04, P1.05, P2.02 e P2.03**
 
 Il collaudo esegue il binario Release di `ETL.TariUtentiSepi` con il parser e le transazioni reali. Confronta il codice restituito a Windows, la diagnostica e i dati persistiti. Ogni prova negativa verifica la causa prevista e lo stato delle tabelle, inclusi i casi in cui il server ha già confermato la transazione.
 
@@ -20,7 +20,7 @@ Il [workflow](../../.github/workflows/integration-sql2022.yml) è separato dalla
 
 ## Criteri di accettazione
 
-I 12 scenari iniziali, i 10 di P0.05, i 9 di P0.05-bis, gli 8 di P0.06, i 2 di P0.07, i 15 di P0.08, i 17 di P0.09, i 13 di P0.09-bis, i 15 di P1.01, i 4 di P1.01-bis, i 5 di P1.02, i 21 di P1.03, i 16 di P1.04, i 14 di P1.05 e gli 8 di P2.02 si eseguono sia con `-a` sia con `-a -p`. Sono richiesti **338 esiti conformi**. Ogni processo esterno ha 60 secondi per terminare. Il collaudo controlla l'indicatore di lancio, il messaggio atteso nel log e un unico esito finale coerente per processo in console e nel log.
+I 12 scenari iniziali, i 10 di P0.05, i 9 di P0.05-bis, gli 8 di P0.06, i 2 di P0.07, i 15 di P0.08, i 17 di P0.09, i 13 di P0.09-bis, i 15 di P1.01, i 4 di P1.01-bis, i 5 di P1.02, i 21 di P1.03, i 16 di P1.04, i 14 di P1.05, gli 8 di P2.02 e i 16 di P2.03 si eseguono sia con `-a` sia con `-a -p`. Sono richiesti **370 esiti conformi**. Ogni processo esterno ha 60 secondi per terminare. Il collaudo controlla l'indicatore di lancio, il messaggio atteso nel log e un unico esito finale coerente per processo in console e nel log.
 
 | Prova | Codice ETL | Riscontro SQL |
 |---|---:|---|
@@ -175,7 +175,7 @@ Le [prove sui timeout](TimeoutSql.cs) usano due database dedicati per modalità 
 |---:|---|---|
 | 3 | Limite nullo, poi 1 e 3600 s in entrambi gli ordini | Il primo avvio fallisce prima del log. Gli altri due pubblicano una volta ciascuno. |
 | 1 | Un listener sul solo loopback della VM lascia senza risposta la negoziazione iniziale | Scadenza della connessione a 15 s, codice `1`. L'istanza SQL resta su memoria condivisa. |
-| 3 | Blocco condiviso di tabella incompatibile con la cancellazione, rilancio e duplicato | Preparazione a 2 s, nessuna copia. Dopo il rollback, una sola pubblicazione. |
+| 3 | Blocco condiviso di tabella incompatibile con la cancellazione, rilancio e duplicato | Staging completato, preparazione interrotta a 2 s prima della copia finale. Dopo il rollback, una sola pubblicazione. |
 | 1 | Risposta persa dopo il commit e blocco esclusivo della tabella durante la rilettura | Il punto di ingresso con la conferma simulata di P0.05-bis restituisce `1` e `caricate=incerto` alla scadenza dei 15 s. Un solo commit e GUID confermato dal controllo esterno. |
 | 3 | Un trigger attende 25 s sulla sola riga 10.001 del secondo batch, poi rilancio e duplicato | Scadenza della copia a 4 s, rollback anche delle prime 10.000 righe. Un solo lotto dopo il rilancio. |
 | 4 | Due caricamenti per ciascuno dei due volumi | Verifica dello snapshot e del registro. La seconda esecuzione di ciascuna coppia sostituisce uno snapshot della stessa dimensione. |
@@ -267,9 +267,29 @@ Si aggiungono otto casi per modalità. I controlli delle tabelle usano una sessi
 |---:|---|---|
 | 2 | [Accesso diretto](Sicurezza.cs) alle due tabelle | SQL 229 per ogni `SELECT`, `INSERT`, `UPDATE` e `DELETE` |
 | 1 | [Copia e registrazione](Sicurezza.cs) fuori transazione o senza blocco | SQL 51003 e 51004 |
-| 1 | [Parametro di copia](Sicurezza.cs) con oggetto, array vuoto o 10.001 righe | SQL 51011 prima dell’inserimento |
+| 1 | [Parametro JSON di CaricaStaging](Sicurezza.cs) con oggetto, array vuoto o 10.001 righe | SQL 51011 prima dell’inserimento |
 | 1 | [Esecuzione di `InserisciUtenze` negata](Program.cs) | SQL 229 dopo la preparazione, snapshot e registro invariati |
 | 2 | [Installazione con modulo estraneo o ulteriore permesso](PubblicazioneSql.cs) | SQL 51012 e 51013. Verifica delle concessioni dopo il rollback e reinstallazione |
 | 1 | [Confronto dei 30 valori](PubblicazioneSql.cs) | Corrispondenza tra CSV UTF-8 e SQL, inclusi virgolette, barra inversa, tabulazione, Unicode, spazi, zeri, valori tipizzati, testo vuoto e `NULL` |
 
 Per le sostituzioni da 66.820 e 100.000 righe il processo di prova rileva anche `picco_bytes`, massimo osservato di `PeakWorkingSet64` con campionamento ogni 100 ms. È una misura del processo ETL e può escludere l’ultimo intervallo. [Confronto con P1](../../Documentazione/P2.02/README.md#misure-di-carico).
+
+## P2.03 – Staging SQL
+
+Le [16 prove aggiuntive per modalità](StagingSql.cs) usano un database effimero distinto. Il processo esegue il binario Release con il ruolo `etl_tari_caricamento`. Solo l’account amministrativo del runner cambia le procedure o i permessi per simulare guasti, ripristinando ogni definizione dopo la prova.
+
+| Prove | Caso | Riscontro |
+|---:|---|---|
+| 1 | Schema della temporanea | Tipo, lunghezza, precisione, scala, nullabilità e collation dei 30 campi coincidono con `UTENTI`. |
+| 1 | Snapshot iniziale | Tre righe e una registrazione con GUID. |
+| 2 | Isolamento e preparazione | Un secondo collegamento con lo stesso login non vede la temporanea. La preparazione rifiuta staging assente o vuoto. Il rollback elimina la temporanea anche a connessione aperta. |
+| 1 | Risposta del contratto P2.02 | Il nuovo binario si ferma all’apertura, prima della lettura. |
+| 2 | Diniego di `EXECUTE` su `CaricaStaging` o `VerificaStaging` | SQL 229 prima della preparazione. |
+| 5 | Riga mancante, salto, GUID o transazione estranei, progressivo duplicato | SQL 51015 o 2627, nessuna preparazione, snapshot e registro invariati. |
+| 1 | Manifest tardivo | In `solo_csv` il file di controllo compare mentre l’ultima chiamata di staging attende un blocco di prova. Il ricontrollo impedisce la cancellazione. |
+| 2 | Limite di copia | Una scadenza durante lo staging precede la preparazione. Due ritardi di 2 e 3 secondi esauriscono il limite complessivo di 4 secondi durante il trasferimento finale. |
+| 1 | Rilancio dello stesso lotto con 20.001 righe | Il trigger osserva nell’ordine 10.000, 10.000 e 1 riga. La temporanea è assente alla registrazione. Il collaudo confronta le righe pubblicate con il flusso sintetico. |
+
+Le prove di P1.01 e P1.04 continuano a interrompere la copia alla riga 10.001 su `UTENTI`. La verifica del commit su nuova sessione resta quella di P0.05-bis. Nei casi di errore prima della preparazione lo staging compare in `copia_ms` e manca `preparazione_ms`.
+
+Nelle [misure di volume](TimeoutSql.cs) da 66.820 e 100.000 righe, `tempdb_bytes` è il massimo campionato delle pagine nette degli oggetti utente in `tempdb` per il login di prova. Il [monitoraggio amministrativo](DatabaseDiProva.cs) somma sessione e task attivi a intervalli di circa 100 ms. La misura può perdere picchi brevi ed esclude file di log e oggetti interni. Per il dimensionamento in esercizio considerare anche il carico delle altre sessioni.

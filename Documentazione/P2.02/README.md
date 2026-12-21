@@ -2,6 +2,8 @@
 
 [Roadmap](../../ROADMAP.md#p202--separazione-delle-fasi-etl) · [Decisioni approvate](../P2.01/README.md#decisioni-approvate) · [Installazione e privilegi](../../Database/README.md#77-privilegi-di-esecuzione-p202)
 
+> Il contratto qui descritto è quello di [P2.02](https://github.com/andreasbrana/ETL.TariUtentiSepi/tree/d93c0dda0858cc6abf1b5d0e4809b899bd3d7a2b). Per la versione con staging consultare [P2.03](../P2.03/README.md).
+
 Rimangono un solo progetto applicativo, la validazione integrale in memoria e un unico responsabile della transazione di pubblicazione. Il nuovo requisito riguarda l’identità del processo. Il solo privilegio sullo schema `tari_utenti_sepi` è `EXECUTE`, sia con autenticazione Windows sia con login SQL. Anche la prima consultazione del registro e la verifica di un commit incerto passano attraverso procedure.
 
 ## Dal file alla pubblicazione
@@ -55,4 +57,4 @@ Nei log GitHub cercare `[P1.01]` con `righe=` per preparazione, copia, durata to
 
 Applicare la [procedura di aggiornamento a scheduler fermo](../../Database/README.md#77-privilegi-di-esecuzione-p202) anche partendo da alpha.7. Cambiano le procedure e le autorizzazioni del ruolo. Restano invariati tabelle, dati storici, INI, riga di comando e regole di normalizzazione. Le query manuali richiedono un account di controllo separato. La verifica operativa resta distinta dal collaudo GitHub.
 
-Lo staging SQL è rimandato a P2.03. La riconciliazione in esercizio controlla i conteggi e la registrazione. La verifica puntuale dei 30 valori appartiene al collaudo e non introduce una nuova regola di riconciliazione in produzione.
+La riconciliazione in esercizio controlla i conteggi e la registrazione. La verifica puntuale dei 30 valori appartiene al collaudo e non introduce una nuova regola di riconciliazione in produzione.
