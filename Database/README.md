@@ -189,6 +189,11 @@ L'atomicità riguarda il singolo script. Se la creazione delle tabelle fallisce,
 | `51014` | Staging assente, GUID mancante o cardinalità attesa non valida. |
 | `51015` | Numero di righe, progressivi, GUID o transazione dello staging incoerenti. |
 | `51016` | Gruppo incompleto durante il passaggio dallo staging a `UTENTI`. |
+| `51040` | Struttura o vincoli del registro delle esecuzioni incompatibili. |
+| `51041` | Sessione del registro già in transazione o con transazioni implicite. |
+| `51042` | Account privo dei permessi amministrativi richiesti per il recupero. |
+| `51043` | Scheda, codice di esito locale o GUID atteso non valido. |
+| `51044` | Scrittura del registro non confermata o in conflitto con lo stato esistente. |
 
 Gli errori nativi di SQL Server mantengono il proprio codice identificativo.
 

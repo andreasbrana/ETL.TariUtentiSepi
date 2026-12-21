@@ -554,7 +554,7 @@ Per la prima installazione, selezionare il database di destinazione in SSMS e se
 |---:|---|
 | 1 | [CreazioneSchema.sql](Database/DDL/CreazioneSchema.sql) |
 | 2 | [CreazioneTabelle.sql](Database/DDL/CreazioneTabelle.sql) |
-| 3 | [CreazioneStoredProcedure.sql](Database/DDL/CreazioneStoredProcedure.sql) — installa le 15 procedure e configura il ruolo ETL |
+| 3 | [CreazioneStoredProcedure.sql](Database/DDL/CreazioneStoredProcedure.sql) — crea `UTENTI_ESECUZIONI`, installa le 16 procedure e configura il ruolo ETL |
 
 Per aggiornare le quattro colonne ancora testuali di `v1.1.0-alpha.4`, fermare l'ETL e scegliere **un solo percorso**. Entrambi conservano `UTENTI_AGGIORNAMENTI`.
 
@@ -754,6 +754,7 @@ Ogni valore deve essere un **intero da 1 a 3600 secondi**, in cifre senza segno.
 | Operazione nel log | Limite | Cosa verificare |
 |---|---:|---|
 | `connessione` | 15 s | Raggiungibilità e risposta del server |
+| `registro_esecuzioni_connessione`, `registro_esecuzioni` | 5 s per la connessione e 5 s per il comando | Disponibilità del registro tecnico e [recupero dell’esito locale](Documentazione/P2.04/README.md#appoggio-locale-e-recupero-amministrativo) |
 | `blocco` | 10 s per `sp_getapplock` | Eventuale pubblicazione concorrente |
 | `preparazione` | 60 s configurabili | Blocchi su `UTENTI` e durata della cancellazione |
 | `copia` | 120 s configurabili | Volume, rete, trigger e carico SQL |
@@ -826,6 +827,7 @@ A successful run ends with `CONCLUSIONE PROCEDURA`. On failure, check standard e
 | Concurrency | Application lock timeout or stale unrecorded batch |
 | Integrity | Row count mismatch or missing or inconsistent registry entry |
 | Transaction | Failed to commit the transaction |
+| Attempt record | SQL Server did not confirm the write. Check the publication evidence and the local recovery file. |
 
 ### 14.2 Transactional integrity
 
@@ -834,6 +836,8 @@ The ETL publishes the snapshot and registers the batch in a single transaction. 
 ## 15. Tracking updates
 
 The `UTENTI_AGGIORNAMENTI` table stores the batch date, row count, timestamp and attempt ID. Run these checks with a separate, authorized read-only account. The ETL account has only `EXECUTE` on the application schema.
+
+The [attempt register](Documentazione/P2.04/README.md) tracks each run in `UTENTI_ESECUZIONI`. An open record can coexist with a committed batch. Check the GUID in both tables and the scheduler output before deciding how to recover.
 
 ### 15.1 Update history
 
