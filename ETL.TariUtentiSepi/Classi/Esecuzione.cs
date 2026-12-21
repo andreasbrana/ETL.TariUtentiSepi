@@ -113,7 +113,7 @@ namespace ETL.TariUtentiSepi.Classi
                 return Recupero.NonRipetere;
             if (RecuperoLotto.HasValue)
                 return RecuperoLotto.Value;
-            if ((Fase is Fase.Connessione or Fase.Concorrenza or Fase.Caricamento) &&
+            if ((Fase is Fase.Connessione or Fase.RegistroEsecuzioni or Fase.Concorrenza or Fase.Caricamento) &&
                 ErroreProcedura.TimeoutScaduto(errore))
                 return Recupero.Riprovare;
             return Recupero.Correggere;

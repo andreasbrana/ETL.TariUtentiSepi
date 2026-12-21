@@ -11,7 +11,7 @@ L’obiettivo di P2 è rendere verificabile ogni passaggio dal file SEPi allo sn
 | [P2.01](Documentazione/P2.01/README.md) | Analisi e progettazione architetturale | Responsabilità e dipendenze documentate. Approvate le tre decisioni architetturali per la separazione delle fasi ETL. |
 | [P2.02](Documentazione/P2.02/README.md) | Separazione delle fasi ETL | Trasformazione provabile senza database. Il pubblicatore accetta solo un lotto validato. Solo `EXECUTE` sullo schema. Invariati dati, INI ed esiti per lo scheduler. |
 | [P2.03](Documentazione/P2.03/README.md) | Staging SQL | Dati intermedi isolati per tentativo e verificati prima di sostituire lo snapshot. Rollback, trigger e concorrenza collaudati. |
-| [P2.04](Documentazione/P2.01/Transizione.md#p204--registro-delle-esecuzioni) | Registro delle esecuzioni | Identificazione dei tentativi, inclusi duplicati e interruzioni, separata dal registro dei lotti pubblicati. |
+| [P2.04](Documentazione/P2.04/README.md) | Registro delle esecuzioni | Identificazione dei tentativi, inclusi duplicati e interruzioni, separata dal registro dei lotti pubblicati. |
 | [P2.05](Documentazione/P2.01/Transizione.md#p205--logging-strutturato) | Logging strutturato | Eventi correlabili per GUID, privi di dati personali e con un solo riepilogo finale per tentativo concluso. |
 | [P2.06](Documentazione/P2.01/Transizione.md#p206--riconciliazione-estesa) | Riconciliazione estesa | Rilevate alterazioni di contenuto e ripetizioni anche a parità di conteggio. |
 | [P2.07](Documentazione/P2.01/Transizione.md#p207--tipizzazione-progressiva) | Tipizzazione progressiva | Regole approvate campo per campo, impatto sullo storico e recupero verificati. |
@@ -31,9 +31,13 @@ L’obiettivo di P2 è rendere verificabile ogni passaggio dal file SEPi allo sn
 
 ### P2.03 – Staging SQL
 
-Lo [staging locale](Documentazione/P2.03/README.md) mantiene una sola transazione e il solo `EXECUTE` sullo schema. Prima di sostituire lo snapshot verifica progressivi, GUID, transazione e conteggio, quindi ripete il controllo della consegna. Il [collaudo](Tests/P0.04-bis/README.md#p203--staging-sql) verifica isolamento, errori prima della cancellazione, gruppi da 10.000 righe, timeout e rollback. [Eseguibile e procedure](Database/README.md#installazione-e-aggiornamento-a-p203) vanno aggiornati insieme.
+**Integrato con la [PR #25](https://github.com/andreasbrana/ETL.TariUtentiSepi/pull/25).** Lo [staging locale](Documentazione/P2.03/README.md) mantiene una sola transazione e il solo `EXECUTE` sullo schema. Prima di sostituire lo snapshot verifica progressivi, GUID, transazione e conteggio, quindi ripete il controllo della consegna. Il [collaudo](Tests/P0.04-bis/README.md#p203--staging-sql) verifica isolamento, errori prima della cancellazione, gruppi da 10.000 righe, timeout e rollback. [Eseguibile e procedure](Database/README.md#installazione-e-aggiornamento-a-p204) vanno aggiornati insieme.
 
-Persistenza dei tentativi, logging strutturato, riconciliazione estesa e tipizzazione restano interventi distinti. Il cambio di framework, il formato SDK-style e `Microsoft.Data.SqlClient` restano nella Fase 4 (P3).
+### P2.04 – Registro delle esecuzioni
+
+Il [registro SQL](Documentazione/P2.04/README.md) conserva i tentativi con lo stesso GUID di log e pubblicazione. Le scritture tecniche sono obbligatorie e separate dalla transazione dei dati. Anche i duplicati producono una traccia. Il [recupero amministrativo](Strumenti/Recupera-Esecuzione.ps1) verifica destinazione e GUID senza cancellare i file locali. Il [collaudo](Tests/P0.04-bis/README.md#p204--registro-delle-esecuzioni) distingue il codice dello scheduler dall’evidenza del commit.
+
+Logging strutturato, riconciliazione estesa e tipizzazione restano interventi distinti. Il cambio di framework, il formato SDK-style e `Microsoft.Data.SqlClient` restano nella Fase 4 (P3).
 
 ---
 

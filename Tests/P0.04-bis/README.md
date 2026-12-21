@@ -1,6 +1,6 @@
 # P0.04-bis – Collaudo di integrazione automatizzato su SQL Server 2022
 
-**Fase 1 · Prerequisito P0.04 · Estensioni P0.05, P0.05-bis, P0.06, P0.07, P0.08, P0.09, P0.09-bis, P1.01, P1.01-bis, P1.02, P1.03, P1.04, P1.05, P2.02 e P2.03**
+**Fase 1 · Prerequisito P0.04 · Estensioni P0.05, P0.05-bis, P0.06, P0.07, P0.08, P0.09, P0.09-bis, P1.01, P1.01-bis, P1.02, P1.03, P1.04, P1.05, P2.02, P2.03 e P2.04**
 
 Il collaudo esegue il binario Release di `ETL.TariUtentiSepi` con il parser e le transazioni reali. Confronta il codice restituito a Windows, la diagnostica e i dati persistiti. Ogni prova negativa verifica la causa prevista e lo stato delle tabelle, inclusi i casi in cui il server ha già confermato la transazione.
 
@@ -20,7 +20,7 @@ Il [workflow](../../.github/workflows/integration-sql2022.yml) è separato dalla
 
 ## Criteri di accettazione
 
-I 12 scenari iniziali, i 10 di P0.05, i 9 di P0.05-bis, gli 8 di P0.06, i 2 di P0.07, i 15 di P0.08, i 17 di P0.09, i 13 di P0.09-bis, i 15 di P1.01, i 4 di P1.01-bis, i 5 di P1.02, i 21 di P1.03, i 16 di P1.04, i 14 di P1.05, gli 8 di P2.02 e i 16 di P2.03 si eseguono sia con `-a` sia con `-a -p`. Sono richiesti **370 esiti conformi**. Ogni processo esterno ha 60 secondi per terminare. Il collaudo controlla l'indicatore di lancio, il messaggio atteso nel log e un unico esito finale coerente per processo in console e nel log.
+I 12 scenari iniziali, i 10 di P0.05, i 9 di P0.05-bis, gli 8 di P0.06, i 2 di P0.07, i 15 di P0.08, i 17 di P0.09, i 13 di P0.09-bis, i 15 di P1.01, i 4 di P1.01-bis, i 5 di P1.02, i 21 di P1.03, i 16 di P1.04, i 14 di P1.05, gli 8 di P2.02, i 16 di P2.03 e i 17 di P2.04 si eseguono sia con `-a` sia con `-a -p`. Sono richiesti **404 esiti conformi**. Ogni processo esterno ha 60 secondi per terminare. Il collaudo controlla l'indicatore di lancio, il messaggio atteso nel log e un unico esito finale coerente per processo in console e nel log.
 
 | Prova | Codice ETL | Riscontro SQL |
 |---|---:|---|
@@ -71,7 +71,7 @@ Le [prove sul commit](EsitoCommit.cs) usano un secondo database temporaneo per o
 | Sessione interrotta prima del commit | 1 | Lotto assente, tabelle invariate, ripetizione ammessa |
 | Rilancio del lotto assente | 0 | Una sola pubblicazione |
 | Sessione interrotta dopo il commit | 1 | La nuova sessione ritrova lo stesso GUID e tre righe riconciliate |
-| Rilancio del lotto confermato | 0 | Duplicato senza scritture |
+| Rilancio del lotto confermato | 0 | Duplicato senza modifiche alle tabelle di pubblicazione |
 | Login temporaneo disabilitato dopo il commit | 1 | Esito incerto con dati persistiti |
 | Stesso lotto e cardinalità con GUID diverso | 1 | Nessuna conferma attribuita al tentativo errato |
 | Divergenza fra registro e righe correnti | 1 | Esito incerto e nessuna nuova scrittura |
@@ -231,7 +231,7 @@ Le [prove di ripresa](Ripresa.cs) avviano due processi reali su un database temp
 
 Il primo termina con `1`, `origine=Caricamento`, `caricate=incerto` e `recupero=Verificare`. Il secondo termina con `0` se pubblica, altrimenti con `1`, `caricate=0` e `recupero=Riprovare`. La prova riacquisisce subito il blocco di pubblicazione, verifica l’assenza di sessioni ETL residue e, dopo un timeout, confronta le due tabelle prima del [rilancio controllato](../../README.md#p104--ripresa-dopo-uninterruzione-con-due-processi).
 
-Per ciascuna modalità si contano 16 prove. Nei quattro casi si verificano il caricamento iniziale, la coppia concorrente e un duplicato senza scritture. Si aggiungono due rilanci dopo timeout e due tentativi di riproporre il primo lotto ormai superato. Il controllo finale comprende tutte le 10.001 righe e le due registrazioni attese, con i GUID delle esecuzioni che hanno pubblicato.
+Per ciascuna modalità si contano 16 prove. Nei quattro casi si verificano il caricamento iniziale, la coppia concorrente e un duplicato senza modifiche alle tabelle di pubblicazione. Si aggiungono due rilanci dopo timeout e due tentativi di riproporre il primo lotto ormai superato. Il controllo finale comprende tutte le 10.001 righe e le due registrazioni attese, con i GUID delle esecuzioni che hanno pubblicato.
 
 ## P1.05 – Credenziali e privilegi SQL Server
 
@@ -244,7 +244,7 @@ Le [14 prove per modalità](Credenziali.cs) usano un database dedicato e un [acc
 | 3 | Certificato temporaneamente escluso dalle radici attendibili della VM | Rifiuto TLS con autenticazione SQL e integrata. Ripristinata la fiducia, il login SQL pubblica il lotto. |
 | 2 | Diniego di `EXECUTE` su `RegistraLotto` al login SQL | Errore 229 dopo la copia, rollback e nuovo tentativo riuscito |
 | 1 | Autenticazione Windows | Pubblicazione con l’account locale standard e verifica del metodo integrato |
-| 3 | Diniego di `EXECUTE` sulla preparazione all’utente Windows | Errore 229, nuovo tentativo riuscito e duplicato senza scritture |
+| 3 | Diniego di `EXECUTE` sulla preparazione all’utente Windows | Errore 229, nuovo tentativo riuscito e duplicato senza modifiche alle tabelle di pubblicazione |
 
 Prima di sospendere la fiducia nel certificato, il collaudo confronta l’impronta del file pubblico con quella prodotta da [InstallaSql.ps1](InstallaSql.ps1) e verifica la presenza della stessa radice. Il ripristino avviene in `finally`. Ogni tentativo usa un nuovo processo con verifica TLS attiva. La connessione amministrativa già aperta confronta tutte le colonne delle due tabelle dopo ciascun errore. L’esito atteso è `1`, `caricate=0` e `recupero=Correggere`, con la causa specifica. Log, standard output e standard error vengono controllati per escludere credenziali e percorsi protetti.
 
@@ -283,7 +283,7 @@ Le [16 prove aggiuntive per modalità](StagingSql.cs) usano un database effimero
 | 1 | Schema della temporanea | Tipo, lunghezza, precisione, scala, nullabilità e collation dei 30 campi coincidono con `UTENTI`. |
 | 1 | Snapshot iniziale | Tre righe e una registrazione con GUID. |
 | 2 | Isolamento e preparazione | Un secondo collegamento con lo stesso login non vede la temporanea. La preparazione rifiuta staging assente o vuoto. Il rollback elimina la temporanea anche a connessione aperta. |
-| 1 | Risposta del contratto P2.02 | Il nuovo binario si ferma all’apertura, prima della lettura. |
+| 1 | Risposta del contratto P2.03 | Il nuovo binario si ferma all’apertura, prima della lettura. |
 | 2 | Diniego di `EXECUTE` su `CaricaStaging` o `VerificaStaging` | SQL 229 prima della preparazione. |
 | 5 | Riga mancante, salto, GUID o transazione estranei, progressivo duplicato | SQL 51015 o 2627, nessuna preparazione, snapshot e registro invariati. |
 | 1 | Manifest tardivo | In `solo_csv` il file di controllo compare mentre l’ultima chiamata di staging attende un blocco di prova. Il ricontrollo impedisce la cancellazione. |
@@ -293,3 +293,19 @@ Le [16 prove aggiuntive per modalità](StagingSql.cs) usano un database effimero
 Le prove di P1.01 e P1.04 continuano a interrompere la copia alla riga 10.001 su `UTENTI`. La verifica del commit su nuova sessione resta quella di P0.05-bis. Nei casi di errore prima della preparazione lo staging compare in `copia_ms` e manca `preparazione_ms`.
 
 Nelle [misure di volume](TimeoutSql.cs) da 66.820 e 100.000 righe, `tempdb_bytes` è il massimo campionato delle pagine nette degli oggetti utente in `tempdb` per il login di prova. Il [monitoraggio amministrativo](DatabaseDiProva.cs) somma sessione e task attivi a intervalli di circa 100 ms. La misura può perdere picchi brevi ed esclude file di log e oggetti interni. Per il dimensionamento in esercizio considerare anche il carico delle altre sessioni.
+
+## P2.04 – Registro delle esecuzioni
+
+[RegistroEsecuzioni.cs](RegistroEsecuzioni.cs) usa un database isolato per ciascuna modalità. I controlli dei privilegi sono in [Sicurezza.cs](Sicurezza.cs). Le 17 prove aggiuntive per modalità portano il totale a 202 per `-a` e 202 per `-a -p`.
+
+| Prove | Verifica |
+|---:|---|
+| 3 | Pubblicazione, duplicato con GUID distinto e riapplicazione del DDL senza perdita dello storico |
+| 2 | Nessun lotto e CSV parzialmente validato con conteggi e righe scartate |
+| 3 | Apertura negata, recupero di un tentativo assente e scadenza del comando dopo 5 secondi |
+| 2 | Scrittura rifiutata prima della transazione e successivo recupero amministrativo |
+| 2 | Tentativo conservato al rollback e processo interrotto mentre attende il blocco |
+| 3 | Guasto dopo il commit, strumento PowerShell con anteprima e rifiuto dei conflitti, nuovo tentativo senza ripubblicazione |
+| 2 | Operazioni dirette sul registro negate e recupero amministrativo precluso all’ETL |
+
+Le prove di [commit](EsitoCommit.cs) e [log indisponibile](Recupero.cs) controllano anche la registrazione di un esito incerto, di un commit confermato dopo la riconnessione e di un guasto del log dopo il successo SQL. Lo strumento viene eseguito con l’identità amministrativa della VM, solo sui file sintetici creati dal test.

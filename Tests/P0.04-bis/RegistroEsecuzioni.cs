@@ -23,6 +23,9 @@ namespace ETL.TariUtentiSepi.Tests
         {
             const string iniziale = "20260821", lotto = "20260822";
             string csv = Csv("B", 3);
+            if ((int)_db.Valore($@"SELECT COUNT(*) FROM sys.columns WHERE object_id = OBJECT_ID('{Tentativi}')
+                AND collation_name = 'Latin1_General_100_CI_AS_SC'") != 6)
+                throw new InvalidDataException("P2.04 - Collation del registro non conforme.");
             Carica("P2.04 - Tentativo pubblicato", iniziale, "A", 3, 1);
             Guid primo = IdEsecuzione(LeggeLog());
             ControllaTentativo(primo, $"lotto = '{iniziale}' AND fase = 'Fine' AND codice = 0 AND caricate = 3 " +
@@ -50,6 +53,17 @@ namespace ETL.TariUtentiSepi.Tests
             Recupera(negato, applica: true);
             ControllaTentativo(negato, "codice = 1 AND categoria = 'Autorizzazione' AND lotto IS NULL");
             Superato("P2.04 - Recupero amministrativo di un tentativo assente");
+
+            _db.Esegue($@"CREATE TRIGGER tari_utenti_sepi.guasto ON {Tentativi} AFTER INSERT AS
+                WAITFOR DELAY '00:00:20';");
+            try
+            {
+                var tempo = Stopwatch.StartNew();
+                VerificaInvarianza("P2.04 - Timeout in apertura del registro", lotto, csv, "esito locale",
+                    riepilogo: "categoria=RegistroEsecuzioni lette=0");
+                VerificaTimeout(tempo, "registro_esecuzioni", 5);
+            }
+            finally { _db.Esegue("DROP TRIGGER tari_utenti_sepi.guasto"); }
 
             // Il trigger impedisce la conferma dell'ultimo avanzamento prima della transazione.
             _db.Esegue($@"CREATE TRIGGER tari_utenti_sepi.guasto ON {Tentativi} AFTER UPDATE AS
@@ -88,6 +102,8 @@ namespace ETL.TariUtentiSepi.Tests
             VerificaRiservatezza(locale);
             Superato("P2.04 - Commit confermato e guasto della registrazione finale", 1);
 
+            RifiutaComando(_db.Amministrazione, $@"EXEC tari_utenti_sepi.RegistraEsecuzione
+                N'{locale}', 1, '{Guid.NewGuid()}'", 51043);
             Recupera(id, applica: false);
             Recupera(id, applica: true, istanzaErrata: true);
             Recupera(id, applica: true, guidErrato: true);
@@ -99,7 +115,7 @@ namespace ETL.TariUtentiSepi.Tests
             if (File.ReadAllText(Appoggio(id)) != locale)
                 throw new InvalidDataException("P2.04 - File di appoggio alterato.");
             RifiutaComando(_db.Amministrazione, $@"EXEC tari_utenti_sepi.RegistraEsecuzione
-                N'{locale.Replace("RegistroEsecuzioni", "Log")}', 1", 51044);
+                N'{locale.Replace("RegistroEsecuzioni", "Log")}', 1, '{id}'", 51044);
             Superato("P2.04 - Anteprima, destinazione, GUID, idempotenza e conflitto");
             VerificaInvarianza("P2.04 - Nessuna ripubblicazione dopo il recupero", lotto, csv, "lotto già acquisito", 0);
         }

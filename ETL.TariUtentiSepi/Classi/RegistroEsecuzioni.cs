@@ -1,5 +1,6 @@
 using System;
 using System.Data;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Text;
@@ -20,8 +21,16 @@ namespace ETL.TariUtentiSepi.Classi
             using var comando = new ProcedureSql(_accesso.Schema, connessione).Comando("RegistraEsecuzione");
             comando.CommandTimeout = 5;
             comando.Parameters.Add("@scheda", SqlDbType.NVarChar, -1).Value = scheda;
-            if (comando.ExecuteScalar() is not 1)
-                throw new ErroreProcedura("scrittura del registro esecuzioni non confermata");
+            var tempo = Stopwatch.StartNew();
+            try
+            {
+                if (comando.ExecuteScalar() is not 1)
+                    throw new ErroreProcedura("scrittura del registro esecuzioni non confermata");
+            }
+            catch (Exception errore) when (ErroreProcedura.TimeoutScaduto(errore))
+            {
+                throw ErroreProcedura.PerTimeout("registro_esecuzioni", comando.CommandTimeout, tempo, errore);
+            }
         }
     }
 

@@ -68,6 +68,7 @@ FROM tari_utenti_sepi.UTENTI_ESECUZIONI WHERE id_esecuzione = @id
     $comando.CommandText = 'tari_utenti_sepi.RegistraEsecuzione'
     $comando.Parameters.Add('@scheda', [Data.SqlDbType]::NVarChar, -1).Value = $json
     $comando.Parameters.Add('@ripristino', [Data.SqlDbType]::Bit).Value = $true
+    $comando.Parameters.Add('@idAtteso', [Data.SqlDbType]::UniqueIdentifier).Value = $IdEsecuzione
     if ($comando.ExecuteScalar() -ne 1) { throw 'Esito non confermato.' }
     Write-Output 'Esito presente e verificato. File locale conservato.'
 } finally {

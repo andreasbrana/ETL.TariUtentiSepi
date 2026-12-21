@@ -67,7 +67,7 @@ La prima ipotesi da collaudare è una **tabella temporanea locale alla sessione 
 
 Separare il tentativo (GUID, modalità, avvio, lotto eventuale, fase, conteggi, evidenza, recupero e fine) dalla pubblicazione (una riga per lotto in `UTENTI_AGGIORNAMENTI`). Un tentativo interrotto può restare senza conclusione. Non dedurre un rollback da questa assenza e non usare il nuovo registro per decidere i duplicati.
 
-Valutare un giornale tecnico locale per conservare l’assenza di scritture SQL sui duplicati e coprire i guasti di connessione. Un registro SQL separato agevolerebbe la consultazione fra host, ma richiederebbe permessi, una politica per i guasti prima della connessione e una decisione esplicita sulle scritture accessorie. Una registrazione nella transazione di pubblicazione si perderebbe al rollback. Prima della scelta definire conservazione, accessi e comportamento in caso di indisponibilità.
+**Decisione P2.04.** Il [registro SQL centralizzato](../P2.04/README.md) è obbligatorio. Anche un duplicato scrive solo nel registro tecnico. Le procedure usano il solo `EXECUTE` sullo schema. La registrazione è indipendente dalla transazione di pubblicazione. Le anomalie prima della connessione e gli esiti privi di conferma SQL richiedono un recupero locale esplicito, sotto il controllo degli amministratori.
 
 ### P2.05 · Logging strutturato
 

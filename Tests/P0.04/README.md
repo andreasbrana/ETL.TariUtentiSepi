@@ -55,3 +55,7 @@ Usare esclusivamente dati sintetici e una configurazione di collaudo. Eseguire l
 ## P2.02 – Separazione delle fasi ETL
 
 Le [due prove sul lotto validato](ConsegnaCsv.cs) portano il totale a 139. Un tentativo diverso o una seconda pubblicazione non possono riusare il risultato. Una nuova acquisizione con manifest errato invalida il lotto precedente.
+
+## P2.04 – Registro delle esecuzioni
+
+Le [9 prove del registro](RegistroEsecuzioni.cs) portano la suite a 148 casi. Il test intercetta le schede inviate a SQL e verifica la sequenza prima della pubblicazione, GUID e modalità, dati esclusi, fallimenti dell’INI, della connessione e del log, indisponibilità simultanea di SQL e disco e distinzione fra duplicato, commit confermato ed esito incerto. I file vengono creati soltanto nella cartella temporanea della prova.

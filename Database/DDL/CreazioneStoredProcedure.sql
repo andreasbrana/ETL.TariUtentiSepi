@@ -42,25 +42,25 @@ BEGIN TRY
         CREATE TABLE tari_utenti_sepi.UTENTI_ESECUZIONI
         (
             id_esecuzione UNIQUEIDENTIFIER NOT NULL,
-            modalita VARCHAR(12) NOT NULL,
+            modalita VARCHAR(12) COLLATE Latin1_General_100_CI_AS_SC NOT NULL,
             avvio_utc DATETIME2(7) NOT NULL,
-            lotto CHAR(8) NULL,
-            fase VARCHAR(24) NOT NULL,
+            lotto CHAR(8) COLLATE Latin1_General_100_CI_AS_SC NULL,
+            fase VARCHAR(24) COLLATE Latin1_General_100_CI_AS_SC NOT NULL,
             lette BIGINT NOT NULL,
             validate BIGINT NOT NULL,
             caricate INT NULL,
-            evidenza VARCHAR(16) NULL,
+            evidenza VARCHAR(16) COLLATE Latin1_General_100_CI_AS_SC NULL,
             codice TINYINT NULL,
-            categoria VARCHAR(24) NULL,
-            recupero VARCHAR(16) NULL,
+            categoria VARCHAR(24) COLLATE Latin1_General_100_CI_AS_SC NULL,
+            recupero VARCHAR(16) COLLATE Latin1_General_100_CI_AS_SC NULL,
             fine_utc DATETIME2(7) NULL,
             durata_ms BIGINT NOT NULL,
             scartate AS (lette - validate),
 
             -- Chiave del tentativo. Più GUID possono riferirsi allo stesso lotto.
-            CONSTRAINT PK_UTENTI_ESECUZIONI PRIMARY KEY (id_esecuzione),
+            CONSTRAINT pk_UTENTI_ESECUZIONI PRIMARY KEY (id_esecuzione),
             -- Solo identificativi tecnici e fasi note, mai testo diagnostico libero.
-            CONSTRAINT CK_ESECUZIONI_Contesto CHECK (
+            CONSTRAINT ck_UTENTI_ESECUZIONI_Contesto CHECK (
                 modalita IN ('Manuale', 'Pianificata')
                 AND (lotto IS NULL OR (lotto NOT LIKE '%[^0-9]%' AND TRY_CONVERT(DATE, lotto, 112) IS NOT NULL))
                 AND fase IN ('Configurazione','Log','Connessione','Ricerca','Registro','Lettura',
@@ -68,11 +68,11 @@ BEGIN TRY
                     'Rollback','Rilascio','RegistroEsecuzioni','Fine')
                 AND (categoria IS NULL OR categoria IN (fase, 'Lettura', 'Autorizzazione'))),
             -- Durata monotona, conteggi parziali ammessi anche sui lotti respinti.
-            CONSTRAINT CK_ESECUZIONI_Conteggi CHECK (
+            CONSTRAINT ck_UTENTI_ESECUZIONI_Conteggi CHECK (
                 durata_ms >= 0 AND lette >= validate AND validate >= 0
                 AND (caricate IS NULL OR caricate BETWEEN 0 AND validate)),
             -- Un tentativo aperto non implica né successo né rollback.
-            CONSTRAINT CK_ESECUZIONI_Esito CHECK (
+            CONSTRAINT ck_UTENTI_ESECUZIONI_Esito CHECK (
                 (codice IS NULL AND fase IN ('Connessione','Registro','Caricamento') AND fine_utc IS NULL
                  AND caricate IS NULL AND evidenza IS NULL AND categoria IS NULL AND recupero IS NULL)
                 OR (codice IS NOT NULL AND fine_utc IS NOT NULL AND evidenza IS NOT NULL AND recupero IS NOT NULL
@@ -85,21 +85,21 @@ BEGIN TRY
                           AND caricate = 0 AND recupero = 'NonRipetere')
                       OR (evidenza = 'NonPubblicata' AND caricate IS NOT NULL AND caricate = 0
                           AND recupero IN ('Correggere','Riprovare','NonRipetere','Verificare')))))
-        );
+        ) ON [PRIMARY];
     END;
 
     IF COL_LENGTH(N'tari_utenti_sepi.UTENTI_ESECUZIONI', N'id_esecuzione') IS NULL
        OR (SELECT COUNT(*) FROM sys.check_constraints
            WHERE parent_object_id = OBJECT_ID(N'tari_utenti_sepi.UTENTI_ESECUZIONI')
-             AND name IN ('CK_ESECUZIONI_Contesto','CK_ESECUZIONI_Conteggi','CK_ESECUZIONI_Esito')
+             AND name IN ('ck_UTENTI_ESECUZIONI_Contesto','ck_UTENTI_ESECUZIONI_Conteggi','ck_UTENTI_ESECUZIONI_Esito')
              AND is_disabled = 0 AND is_not_trusted = 0) <> 3
         THROW 51040, N'Registro esecuzioni incompatibile. Verificare con il DBA.', 1;
-
 
     EXEC sys.sp_executesql N'
         CREATE OR ALTER PROCEDURE tari_utenti_sepi.RegistraEsecuzione
             @scheda NVARCHAR(MAX),
-            @ripristino BIT = 0
+            @ripristino BIT = 0,
+            @idAtteso UNIQUEIDENTIFIER = NULL
         AS
         BEGIN
             SET NOCOUNT ON;
@@ -126,10 +126,10 @@ BEGIN TRY
                 THROW 51043, N''Formato scheda esecuzione non valido.'', 1;
 
             DECLARE @dati TABLE (
-                id_esecuzione UNIQUEIDENTIFIER NOT NULL, modalita VARCHAR(12) NOT NULL,
-                avvio_utc DATETIME2(7) NOT NULL, lotto CHAR(8), fase VARCHAR(24) NOT NULL,
-                lette BIGINT NOT NULL, validate BIGINT NOT NULL, caricate INT, evidenza VARCHAR(16),
-                codice TINYINT, categoria VARCHAR(24), recupero VARCHAR(16), fine_utc DATETIME2(7), durata_ms BIGINT NOT NULL
+                id_esecuzione UNIQUEIDENTIFIER NOT NULL, modalita VARCHAR(12) COLLATE Latin1_General_100_CI_AS_SC NOT NULL,
+                avvio_utc DATETIME2(7) NOT NULL, lotto CHAR(8) COLLATE Latin1_General_100_CI_AS_SC NULL, fase VARCHAR(24) COLLATE Latin1_General_100_CI_AS_SC NOT NULL,
+                lette BIGINT NOT NULL, validate BIGINT NOT NULL, caricate INT NULL, evidenza VARCHAR(16) COLLATE Latin1_General_100_CI_AS_SC NULL,
+                codice TINYINT NULL, categoria VARCHAR(24) COLLATE Latin1_General_100_CI_AS_SC NULL, recupero VARCHAR(16) COLLATE Latin1_General_100_CI_AS_SC NULL, fine_utc DATETIME2(7) NULL, durata_ms BIGINT NOT NULL
             );
             INSERT @dati
             SELECT id_esecuzione, modalita, avvio_utc, lotto, fase, lette, validate, caricate,
@@ -144,8 +144,8 @@ BEGIN TRY
                 durata_ms BIGINT ''strict $.durata_ms''
             );
 
-            IF @ripristino = 1 AND NOT EXISTS (SELECT 1 FROM @dati WHERE codice = 1)
-                THROW 51043, N''Si recuperano soltanto esiti locali di errore.'', 1;
+            IF @ripristino = 1 AND NOT EXISTS (SELECT 1 FROM @dati WHERE codice = 1 AND id_esecuzione = @idAtteso)
+                THROW 51043, N''Esito locale o GUID non corrispondente.'', 1;
 
             BEGIN TRY
                 BEGIN TRANSACTION;

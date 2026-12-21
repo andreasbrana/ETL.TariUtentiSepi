@@ -89,6 +89,9 @@ flowchart TD
     P --> H[("UTENTI_AGGIORNAMENTI")]
     G --> I["Sistema Informativo Ambientale<br/>Comune di Pisa"]
     H --> I
+    C --> R["RegistroEsecuzioni<br/>Procedura su sessioni dedicate"]
+    R --> T[("UTENTI_ESECUZIONI")]
+    R -.-> A1["Esito locale da recuperare in caso di guasto"]
     C -.-> L["Registrazione eventi e anomalie"]
     D -.-> L
     E -.-> L
@@ -109,6 +112,8 @@ flowchart TD
 ### 4.3 Responsabilità applicative
 
 `ImportaUltimoLotto` coordina il tentativo e il controllo iniziale dei duplicati. `SorgenteSepi` gestisce file e manifest. `TrasformatoreSepi` valida tutte le righe in memoria. `PubblicatoreSql` accetta un `LottoValidato` e governa l’intera transazione. La verifica di un commit incerto usa una nuova sessione in sola lettura.
+
+Il [registro delle esecuzioni](Documentazione/P2.04/README.md) distingue i tentativi dai lotti pubblicati. Il servizio usa `RegistraEsecuzione` fuori dalla transazione di pubblicazione. Un duplicato genera una registrazione tecnica e lascia intatte le due tabelle dei dati.
 
 Il flusso è unidirezionale, da SEPi verso il SIA. La procedura non prevede operazioni di scrittura sul gestionale SEPi.
 
@@ -281,7 +286,7 @@ La soglia riguarda la variazione rispetto allo storico. La verifica del numero d
 La prima consultazione del registro evita di leggere un CSV già acquisito. Durante la lettura un altro processo può completare un aggiornamento. Per questo la decisione di sostituire lo snapshot avviene **dentro la transazione**, dopo la validazione completa del CSV.
 
 1. Acquisire con `sys.sp_getapplock` un blocco esclusivo sulla risorsa `ETL.TariUtentiSepi:UTENTI:<object_id>`. Il blocco è comune a tutti i lotti della stessa tabella nel database, anche se le esecuzioni partono da host diversi. SQL Server lo rilascia al commit o al rollback.
-2. Rileggere il registro con `UPDLOCK, HOLDLOCK`. Se il lotto è stato acquisito nel frattempo, chiudere la transazione senza scritture e uscire con codice `0`. Se il lotto è inedito ma esiste una data `yyyyMMdd` successiva, interrompere con codice `1` per preservare lo snapshot più recente.
+2. Rileggere il registro con `UPDLOCK, HOLDLOCK`. Se il lotto è stato acquisito nel frattempo, chiudere la transazione senza modifiche e registrare il duplicato nel registro tecnico. Se il lotto è inedito ma esiste una data `yyyyMMdd` successiva, interrompere con codice `1` per preservare lo snapshot più recente.
 3. Verificare lo schema del registro e i tipi e la nullabilità dei quattro campi di P0.09. Applicare l’eventuale soglia di riduzione e caricare lo [staging locale](Documentazione/P2.03/README.md) con `CaricaStaging`. Verificare su SQL che il conteggio e i progressivi corrispondano al lotto validato e che le righe appartengano al tentativo e alla transazione correnti.
 4. Ricontrollare la consegna in `solo_csv` senza manifest. Solo dopo questi riscontri `PreparaCaricamento` cancella lo snapshot con blocco esclusivo sulla tabella. `InserisciUtenze` trasferisce le righe dalla temporanea in gruppi di massimo 10.000 ordinati per progressivo.
 5. Confrontare `COUNT_BIG(*)` su `UTENTI` con il numero di record validati. Inserire nel registro il conteggio verificato. Rileggere la registrazione del lotto, che deve essere unica e avere la stessa cardinalità, e ricontare `UTENTI` per rilevare anche modifiche causate dalla registrazione.
@@ -330,7 +335,7 @@ L’ETL non esegue rilanci automatici. Se fallisce anche il rilascio, l’evento
 Se una sessione SQL cade durante la copia, il processo in attesa può ancora pubblicare il lotto. Prima di rilanciare, attendere la fine di entrambe le esecuzioni e distinguere i due eventi finali tramite `esecuzione=`.
 
 1. Con `recupero=Verificare` confrontare il GUID di ciascun processo con `id_esecuzione` nel [registro](#15-tracking-updates). Verificare che `UTENTI` corrisponda al lotto più recente pubblicato, anche per numero di righe.
-2. Se il secondo processo ha pubblicato lo stesso lotto o uno più recente, evitare il rilancio. Un duplicato termina con `0` senza scrivere. Un lotto mai acquisito e ormai superato termina con `1` e `recupero=NonRipetere`.
+2. Se il secondo processo ha pubblicato lo stesso lotto o uno più recente, evitare il rilancio. Un duplicato scrive solo nel registro tecnico e termina con `0` se la registrazione e il log riescono. Un lotto mai acquisito e ormai superato termina con `1` e `recupero=NonRipetere`.
 3. Se il secondo processo ha esaurito i 10 secondi di attesa, il suo `recupero=Riprovare` riguarda solo quel processo. Confermare il rilascio del blocco, l’assenza di nuove registrazioni e l’integrità dello snapshot precedente. Solo dopo questi riscontri rilanciare una volta il lotto valido più recente e verificarne la pubblicazione. In caso di dubbi sospendere i rilanci e coinvolgere il DBA.
 
 Le [prove di ripresa](Tests/P0.04-bis/README.md#p104--concorrenza-e-ripresa-dopo-uninterruzione) usano esclusivamente dati sintetici.
@@ -340,15 +345,21 @@ Le [prove di ripresa](Tests/P0.04-bis/README.md#p104--concorrenza-e-ripresa-dopo
 ```mermaid
 flowchart TD
     A([Avvio]) --> B[Lettura configurazione]
-    B --> C{File disponibile?}
+    B --> B0{Database e apertura registro disponibili?}
+    B0 -- No --> X0[Appoggio locale se disponibile]
+    B0 -- Sì --> C{File disponibile?}
     C -- No --> X[Registrazione anomalia]
     C -- Sì --> D[Identificazione aggiornamento]
-    D --> E{Lotto già acquisito?}
-    E -- Sì --> F[Registrazione esito]
+    D --> D0{Lotto annotato nel registro tecnico?}
+    D0 -- No --> X0
+    D0 -- Sì --> E{Lotto già acquisito?}
+    E -- Sì --> F{Chiusura registro tecnico confermata?}
     E -- No --> G[Verifica consegna e lettura CSV]
     G --> H{Flusso e controlli di consegna validi?}
     H -- No --> X
-    H -- Sì --> I[Apertura transazione]
+    H -- Sì --> H0{Conteggi registrati su SQL?}
+    H0 -- No --> X0
+    H0 -- Sì --> I[Apertura transazione]
     I --> B1{Blocco esclusivo acquisito?}
     B1 -- No --> R
     B1 -- Sì --> B2{Nuova lettura del registro}
@@ -375,13 +386,19 @@ flowchart TD
     S1 -- Sì --> F
     S1 -- No --> S2[Nuova sessione e verifica del tentativo]
     S2 --> X
-    F --> T([Uscita 0])
-    X --> U([Uscita 1])
+    F -- Sì --> L1{Log conclusivo riuscito?}
+    L1 -- Sì --> T([Uscita 0])
+    L1 -- No --> X
+    F -- No --> X0
+    X --> X1{Errore registrato su SQL?}
+    X1 -- No --> X0
+    X1 -- Sì --> U([Uscita 1])
+    X0 --> U
 ```
 
 ## 7. Modello dei dati
 
-Lo schema SQL Server dedicato `tari_utenti_sepi` comprende due tabelle.
+Lo schema SQL Server dedicato `tari_utenti_sepi` comprende tre tabelle.
 
 ### 7.1 UTENTI
 
@@ -408,9 +425,15 @@ La chiave primaria identifica il record nel database di destinazione.
 | `data_ora` | Data e ora di registrazione dell'aggiornamento |
 | `id_esecuzione` | GUID del tentativo di pubblicazione, nullo per i lotti precedenti a P0.05-bis |
 
+### 7.2.1 UTENTI_ESECUZIONI
+
+`UTENTI_ESECUZIONI` registra ogni tentativo `-a` e `-a -p` con il GUID del log. Prima della pubblicazione una scrittura SQL non confermata blocca il lotto. Un guasto dopo il commit produce codice `1` e preserva l’indicazione `NonRipetere`. Una riga senza fine o un’evidenza `Incerta` richiedono un riscontro manuale.
+
+Le [istruzioni operative](Documentazione/P2.04/README.md) descrivono i campi, la consultazione e il recupero dei file locali. Il DBA gestisce gli accessi e applica i tempi di conservazione dell’ente.
+
 ### 7.3 Regole di confronto dei dati testuali
 
-Tutte le 27 colonne testuali utilizzano esplicitamente `Latin1_General_100_CI_AS_SC`, indipendentemente dalla collation predefinita del database.
+Tutte le 33 colonne testuali utilizzano esplicitamente `Latin1_General_100_CI_AS_SC`, indipendentemente dalla collation predefinita del database.
 
 | Proprietà | Significato |
 |---|---|
@@ -450,7 +473,8 @@ ETL.TariUtentiSepi/
 ├── Documentazione/
 │   ├── P2.01/
 │   ├── P2.02/
-│   └── P2.03/
+│   ├── P2.03/
+│   └── P2.04/
 ├── ETL.TariUtentiSepi/
 │   ├── Classi/
 │   ├── Interfacce/
@@ -461,7 +485,9 @@ ETL.TariUtentiSepi/
 │   └── Program.cs
 ├── Strumenti/
 │   ├── Crea-ManifestCsv.ps1
-│   └── Proteggi-PasswordSql.ps1
+│   ├── Misura-VolumiCsv.ps1
+│   ├── Proteggi-PasswordSql.ps1
+│   └── Recupera-Esecuzione.ps1
 ├── ETL.TariUtentiSepi.slnx
 ├── .gitattributes
 ├── .gitignore
@@ -485,6 +511,7 @@ ETL.TariUtentiSepi/
 | [Documentazione/P2.01](Documentazione/P2.01/README.md) | Analisi, progetto architetturale e transizione |
 | [Documentazione/P2.02](Documentazione/P2.02/README.md) | Separazione delle fasi ETL e ruolo applicativo |
 | [Documentazione/P2.03](Documentazione/P2.03/README.md) | Staging SQL, isolamento del tentativo e trasferimento alla destinazione |
+| [Documentazione/P2.04](Documentazione/P2.04/README.md) | Registro SQL e recupero amministrativo degli esiti locali |
 | [ROADMAP.md](ROADMAP.md) | Piano della Fase 3 e chiusura della Fase 2 |
 
 ## 10. Requisiti di sistema
@@ -540,7 +567,7 @@ Non svuotare la tabella per cambiare percorso. Un lotto già registrato non ripo
 
 Per le installazioni antecedenti a P0.05-bis applicare anche la [migrazione del registro](Database/Migrazioni/P0.05-bis.sql) se manca `id_esecuzione`. Per aggiornamenti da prima di P0.06 adeguare la sezione `[DATABASE]` dell’INI (§12).
 
-> **Aggiornamento a P2.03 anche da P2.02 e alpha.7.** A scheduler fermo il DBA esegue il terzo script e verifica i [privilegi effettivi](Database/README.md#77-privilegi-di-esecuzione-p202). Distribuire insieme il nuovo eseguibile e le procedure. La tabella locale in `tempdb` viene creata dall’eseguibile. Il ruolo mantiene il solo `EXECUTE` sullo schema. L’INI di alpha.7 resta valido.
+> **[Aggiornamento a P2.04](Database/README.md#installazione-e-aggiornamento-a-p204) anche da P2.03.** A scheduler fermo il DBA esegue il terzo script e verifica i [privilegi effettivi](Database/README.md#77-privilegi-di-esecuzione-p202). Verificare il contratto `204`, predisporre `EsecuzioniDaRecuperare` su disco locale accanto all’eseguibile e distribuire insieme il nuovo eseguibile e le procedure. La tabella locale in `tempdb` viene creata dall’eseguibile. Il ruolo mantiene il solo `EXECUTE` sullo schema. L’INI di alpha.7 resta valido.
 
 ### 11.3 Compilazione
 
@@ -566,7 +593,7 @@ La compilazione automatica non esegue il processo ETL e non accede al database. 
 
 Il workflow dedicato [Integration Tests – SQL Server 2022](.github/workflows/integration-sql2022.yml) si avvia manualmente da **Actions → Integration Tests – SQL Server 2022 → Run workflow**. Compila l'ETL in Release, installa SQL Server 2022 Express su Windows e applica il DDL del repository a un database temporaneo con compatibilità 160.
 
-Il [piano di collaudo](Tests/P0.04-bis/) comprende 12 scenari di base, 10 scenari P0.05, 9 scenari P0.05-bis, 8 scenari P0.06, 2 scenari P0.07, 15 scenari P0.08, 17 scenari P0.09, 13 scenari P0.09-bis, 15 scenari P1.01, 4 scenari P1.01-bis, 5 scenari P1.02, 21 scenari P1.03, 16 scenari P1.04, 14 scenari P1.05, 8 scenari P2.02 e 16 scenari P2.03. Il workflow li esegue con `-a` e `-a -p`, per un totale di 370 prove. Usa dati sintetici per verificare codici di uscita, log, transazioni, esecuzioni concorrenti e riconciliazione.
+Il [piano di collaudo](Tests/P0.04-bis/) comprende 12 scenari di base, 10 scenari P0.05, 9 scenari P0.05-bis, 8 scenari P0.06, 2 scenari P0.07, 15 scenari P0.08, 17 scenari P0.09, 13 scenari P0.09-bis, 15 scenari P1.01, 4 scenari P1.01-bis, 5 scenari P1.02, 21 scenari P1.03, 16 scenari P1.04, 14 scenari P1.05, 8 scenari P2.02, 16 scenari P2.03 e 17 scenari P2.04. Il workflow li esegue con `-a` e `-a -p`, per un totale di 404 prove. Usa dati sintetici per verificare codici di uscita, log, transazioni, esecuzioni concorrenti e riconciliazione.
 
 ### 11.4 Distribuzione
 
@@ -626,9 +653,9 @@ Entrambi i metodi richiedono un certificato SQL Server attendibile con un nome c
 - **Autenticazione Windows**. Verificare che l’attività pianificata usi l’identità prevista e che il DBA l’abbia associata al ruolo ETL. Rimuovere `utente` e `file_password` dall’INI. Controllare anche le autorizzazioni ereditate dai gruppi.
 - **Entrambi i metodi**. Verificare nome, validità e catena del certificato dalla macchina ETL. Se la connessione fallisce, correggere la configurazione o la fiducia nella CA mantenendo attiva la verifica TLS. Per un errore SQL 229 chiedere al DBA di verificare le autorizzazioni del ruolo sull’oggetto interessato, evitando assegnazioni amministrative.
 
-**Dopo il cambio** avviare una prova controllata nello stesso contesto dello scheduler, con un lotto autorizzato e ancora da acquisire. L’ETL pubblica realmente il lotto. Un duplicato verifica solo la lettura del registro. Controllare il codice di uscita. Con un account di verifica distinto controllare il GUID e la cardinalità nel [registro](#15-tracking-updates) e la corrispondenza di `UTENTI` con lo snapshot. Dopo la conferma ritirare il file precedente e riattivare lo scheduler.
+**Dopo il cambio** avviare una prova controllata nello stesso contesto dello scheduler, con un lotto autorizzato e ancora da acquisire. L’ETL pubblica realmente il lotto. Un duplicato verifica la lettura dei lotti e le scritture nel registro tecnico. Controllare il codice di uscita. Con un account di verifica distinto controllare il GUID e la cardinalità nel [registro](#15-tracking-updates) e la corrispondenza di `UTENTI` con lo snapshot. Dopo la conferma ritirare il file precedente e riattivare lo scheduler.
 
-In caso di errore lasciare sospesi i lanci, confrontare entrambe le tabelle con lo stato atteso e seguire [l’indicazione di recupero](#p102--recupero-dopo-un-errore). Per il verbale bastano data, modalità, esito, GUID e conteggi. Evitare nomi account, percorsi riservati, credenziali, file protetti e dati personali.
+In caso di errore lasciare sospesi i lanci, confrontare lo snapshot e i due registri con lo stato atteso e seguire [l’indicazione di recupero](#p102--recupero-dopo-un-errore). Per il verbale bastano data, modalità, esito, GUID e conteggi. Evitare nomi account, percorsi riservati, credenziali, file protetti e dati personali.
 
 Il [collaudo automatico](Tests/P0.04-bis/README.md#p105--credenziali-e-privilegi-sql-server) usa profili locali temporanei e dati sintetici. Il riscontro sullo scheduler, sul certificato della rete operativa e sull’account di servizio rientra in [P1.06](ROADMAP.md#p106--collaudo-integrato-e-chiusura-di-p1).
 
@@ -771,14 +798,15 @@ Use a dedicated service account with limited permissions, manage concurrent runs
 
 | Exit code | Outcome |
 |---:|---|
-| `0` | New snapshot committed and acknowledged, or latest batch already recorded with no changes. The help command `-?` also returns `0`. |
+| `0` | New snapshot committed and acknowledged, or latest batch already recorded. Both require a successful attempt record and log. The help command `-?` also returns `0`. |
 | `1` | Invalid arguments or configuration, unavailable log or database, inaccessible input directory, or no valid batch file. |
 | `1` | Missing required manifest, failed source integrity check or unstable input file (§12.3). |
+| `1` | The mandatory attempt record could not be confirmed, including after a successful commit. Check the GUID and recovery instructions before any retry. |
 | `1` | Batch lookup, CSV reading or validation, record count check, data loading, transaction or cleanup failed. |
 | `1` | SQL connection, preparation, batch loading or commit verification timed out (§12.4). |
 | `1` | Failed to acquire the application lock, unrecorded batch older than a published batch, or row count or registry mismatch. |
 
-The ETL checks the most recent valid file name matching the configured prefix, an eight-digit `yyyyMMdd` date, suffix and extension. If that batch is already in `UTENTI_AGGIORNAMENTI`, it skips older files. If the initial registry query fails, it stops before reading the CSV or replacing data. A batch that another process commits during CSV validation also returns `0` without further writes.
+The ETL checks the most recent valid file name matching the configured prefix, an eight-digit `yyyyMMdd` date, suffix and extension. If that batch is already in `UTENTI_AGGIORNAMENTI`, it skips older files. If the initial registry query fails, it stops before reading the CSV or replacing data. A batch that another process commits during CSV validation also returns `0` after the technical record is saved. Neither case changes the snapshot or the batch history.
 
 A successful run ends with `CONCLUSIONE PROCEDURA`. On failure, check standard error and the log, when available, for `FALLIMENTO PROCEDURA`. A failure after a confirmed commit, such as a log write error, returns `1` and reports the committed batch. If the commit acknowledgement is lost, the ETL returns `1` even when a fresh SQL session confirms publication. Check the recovery message and attempt ID before retrying (§6.3).
 
@@ -883,7 +911,7 @@ Use synthetic or properly anonymized data for development, testing, and demonstr
 
 ## 17. Development status
 
-**[Fase 3](ROADMAP.md) · [P2.03](Documentazione/P2.03/README.md).** Ogni tentativo verifica lo staging SQL prima di sostituire `UTENTI`. Tutti gli accessi allo schema applicativo passano dalle procedure con il solo `EXECUTE`.
+**[Fase 3](ROADMAP.md) · [P2.04](Documentazione/P2.04/README.md).** Il registro SQL conserva i tentativi separatamente dalle pubblicazioni e prevede un recupero amministrativo degli esiti locali. Tutti gli accessi allo schema applicativo passano dalle procedure con il solo `EXECUTE`.
 
 **Fase 1 chiusa** con [`v1.1.0-alpha.6`](https://github.com/andreasbrana/ETL.TariUtentiSepi/releases/tag/v1.1.0-alpha.6). Le [conferme successive al verbale](ROADMAP.md#punto-di-partenza) completano le verifiche operative di P0.
 
@@ -903,11 +931,12 @@ Use synthetic or properly anonymized data for development, testing, and demonstr
 | Migrazione di `UTENTI` | [Aggiornamento a tabella vuota](Database/README.md#78-aggiornamento-p009) e [conversione dello snapshot esistente](Database/README.md#79-aggiornamento-p009-bis) |
 | Elaborazione dei record | Conversione e controllo di NCF, superficie e date di occupazione (P0.09 e P1.01-bis, §6.2) |
 | Caricamento e gestione delle transazioni | Blocco esclusivo, staging verificato e rollback (P2.03, §6.3) |
+| Registro delle esecuzioni | [Registro tecnico obbligatorio e recupero locale](Documentazione/P2.04/README.md) (P2.04) |
 | Registrazione degli aggiornamenti | Riconciliazione di CSV, tabella e registro prima del commit (P0.05) |
 | Errore durante il commit | Verifica del tentativo su una nuova sessione SQL, senza nuovo caricamento (P0.05-bis) |
 | Logging applicativo e codici di uscita | Esito e codici di uscita (§13.3), identificativo comune al registro SQL, durata, conteggi, categoria e [indicazioni di recupero](#p102--recupero-dopo-un-errore) (P0.07 e P1.02) |
 | Test automatici | [Parser e cardinalità](Tests/P0.03/) e [propagazione degli esiti](Tests/P0.04/) |
-| Collaudo di integrazione | [370 prove di integrazione](Tests/P0.04-bis/) su SQL Server 2022 Express, compatibilità 160 |
+| Collaudo di integrazione | [404 prove di integrazione](Tests/P0.04-bis/) su SQL Server 2022 Express, compatibilità 160 |
 | Collaudo funzionale nell’ambiente operativo | Concluso con successo per le Fasi 1 e 2 |
 
 ## 18. Technical documentation

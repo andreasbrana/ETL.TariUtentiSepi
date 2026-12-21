@@ -31,6 +31,13 @@ namespace ETL.TariUtentiSepi.Tests
                     AND ISNULL(HAS_PERMS_BY_NAME('tari_utenti_sepi.UTENTI_AGGIORNAMENTI', 'OBJECT', 'ALTER'), 0) = 0
                     AND ISNULL(HAS_PERMS_BY_NAME('tari_utenti_sepi.UTENTI_AGGIORNAMENTI', 'OBJECT', 'CONTROL'), 0) = 0
                     AND ISNULL(HAS_PERMS_BY_NAME('tari_utenti_sepi.UTENTI_AGGIORNAMENTI', 'OBJECT', 'REFERENCES'), 0) = 0
+                    AND ISNULL(HAS_PERMS_BY_NAME('tari_utenti_sepi.UTENTI_ESECUZIONI', 'OBJECT', 'SELECT'), 0) = 0
+                    AND ISNULL(HAS_PERMS_BY_NAME('tari_utenti_sepi.UTENTI_ESECUZIONI', 'OBJECT', 'INSERT'), 0) = 0
+                    AND ISNULL(HAS_PERMS_BY_NAME('tari_utenti_sepi.UTENTI_ESECUZIONI', 'OBJECT', 'UPDATE'), 0) = 0
+                    AND ISNULL(HAS_PERMS_BY_NAME('tari_utenti_sepi.UTENTI_ESECUZIONI', 'OBJECT', 'DELETE'), 0) = 0
+                    AND ISNULL(HAS_PERMS_BY_NAME('tari_utenti_sepi.UTENTI_ESECUZIONI', 'OBJECT', 'ALTER'), 0) = 0
+                    AND ISNULL(HAS_PERMS_BY_NAME('tari_utenti_sepi.UTENTI_ESECUZIONI', 'OBJECT', 'CONTROL'), 0) = 0
+                    AND ISNULL(HAS_PERMS_BY_NAME('tari_utenti_sepi.UTENTI_ESECUZIONI', 'OBJECT', 'REFERENCES'), 0) = 0
                     AND HAS_PERMS_BY_NAME('tari_utenti_sepi.PreparaCaricamento', 'OBJECT', 'EXECUTE') = 1
                     AND HAS_PERMS_BY_NAME('tari_utenti_sepi.PreparaCaricamento', 'OBJECT', 'ALTER') = 0
                 THEN 1 ELSE 0 END";
